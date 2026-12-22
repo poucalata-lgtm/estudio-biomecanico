@@ -2866,16 +2866,21 @@ async function trkRun(){
   if(!TRK.blob)return;trkPause();const model=$('#trk-model').value;LS.set('trk_model',model);LS.set('trk_side',$('#trk-side').value);
   let lm;try{lm=await trkLoadMP(model);}catch(e){trkProg('');return trkMsg(W('No se pudo cargar MediaPipe: ','Could not load MediaPipe: ')+e.message,1);}
   const v=trkV(),n=Math.max(1,Math.round(TRK.dur*TRK.fps)),frames=new Array(n).fill(null);TRK.cancel=false;
-  $('#trk-run').disabled=true;$('#trk-stop').style.display='';let last=-1;const t0=performance.now();
+  $('#trk-run').disabled=true;$('#trk-stop').style.display='';const t0=performance.now();let errs=0,retried=false;
+  // MediaPipe exige marcas de tiempo siempre crecientes durante toda la vida del detector (también entre análisis)
+  let last=TRK.mpTs||0;const base=last+1000;
   for(let k=0;k<n&&!TRK.cancel;k++){
-    await trkSeek((k+.5)/TRK.fps);let ts=Math.round((k+.5)/TRK.fps*1000);if(ts<=last)ts=last+1;last=ts;
-    let r;try{r=lm.detectForVideo(v,ts);}catch(e){r=null;}
+    await trkSeek((k+.5)/TRK.fps);let ts=base+Math.round((k+.5)/TRK.fps*1000);if(ts<=last)ts=last+1;last=ts;TRK.mpTs=last;
+    let r=null;try{r=lm.detectForVideo(v,ts);}catch(e){errs++;
+      if(!retried){retried=true;try{TRK.mp.close();}catch(_){}TRK.mp=null;TRK.mpTs=0;last=0;   // detector bloqueado: se crea de nuevo y se repite el fotograma
+        try{lm=await trkLoadMP(model);last=1;r=lm.detectForVideo(v,last);TRK.mpTs=last;errs--;}catch(e2){r=null;}}}
     const L=r&&r.landmarks&&r.landmarks[0];
     if(L){const fr={};Object.entries(MP_IDX).forEach(([key,[a,b]])=>{const p=L[a],q=L[b];fr[key+'L']=[p.x,p.y,p.visibility??1];fr[key+'R']=[q.x,q.y,q.visibility??1];});frames[k]=fr;}
     if(k%4===0){trkProg(W(`Analizando ${k+1}/${n}…`,`Analysing ${k+1}/${n}…`));await new Promise(r=>setTimeout(r,0));}
   }
   $('#trk-run').disabled=false;$('#trk-stop').style.display='none';
   if(TRK.cancel){trkProg(W('Parado.','Stopped.'));return;}
+  if(!frames.some(Boolean)){trkProg('');return trkMsg(errs?W(`MediaPipe dio error en ${errs} fotogramas. Recarga la página y prueba otra vez.`,`MediaPipe failed on ${errs} frames. Reload the page and try again.`):W('No se ha detectado a ninguna persona en el vídeo.','No person was detected in the video.'),1);}
   TRK.res={model,side:$('#trk-side').value,frames};trkAnalyse();
   trkProg(W(`Hecho en ${fmt((performance.now()-t0)/1000,1)} s.`,`Done in ${fmt((performance.now()-t0)/1000,1)} s.`));
   if(TRK.driveId&&GD.ok)trkSaveRes().catch(()=>{});
