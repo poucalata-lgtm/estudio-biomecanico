@@ -396,6 +396,7 @@ body.pdfcap .repwrap{display:block;padding:0}
       <div class="trk-row">
         <select id="trk-var"></select>
         <label><input type="checkbox" id="trk-showov" checked> <span data-es="Mostrar esqueleto" data-en="Show skeleton"></span></label>
+        <label><span data-es="Fémur entre marcadores (trocánter – rodilla), cm, para el KOPS:" data-en="Femur between markers (trochanter – knee), cm, for KOPS:"></span> <input type="text" id="trk-fem" inputmode="decimal" style="width:70px;height:30px"></label>
       </div>
       <canvas id="trk-chart"></canvas>
       <div id="trk-sum"></div>
@@ -3073,7 +3074,7 @@ function trkAnalyse(){
   for(let i=0;i<n;i++){if(kn[i]==null)continue;let isMin=true,isF=S.footx[i]!=null;for(let j=Math.max(0,i-win);j<=Math.min(n-1,i+win);j++){if(j===i)continue;if(kn[j]!=null&&kn[j]<kn[i])isMin=false;if(isF&&S.footx[j]!=null&&S.footx[j]>S.footx[i])isF=false;}
     if(isMin&&(!ext.length||i-ext[ext.length-1]>win))ext.push(i);if(isF&&(!fwd.length||i-fwd[fwd.length-1]>win))fwd.push(i);}
   R.ext=ext;R.fwd=fwd;
-  $('#trk-res-box').style.display='';trkSlots();trkSummary();trkChart();trkOverlay();
+  $('#trk-res-box').style.display='';trkFemSync();trkSlots();trkSummary();trkChart();trkOverlay();
 }
 const trkMS=a=>{const x=a.filter(v=>v!=null&&isFinite(v));if(!x.length)return null;const m=x.reduce((s,v)=>s+v,0)/x.length;const sd=x.length>1?Math.sqrt(x.reduce((s,v)=>s+(v-m)**2,0)/(x.length-1)):0;return {m,sd,n:x.length};};
 function trkSummary(){
@@ -3093,6 +3094,8 @@ function trkSummary(){
     ${row(W('Lumbar (media)','Lumbar (mean)'),trkMS(S.lumbar))}
     ${row(W('Tronco (media)','Trunk (mean)'),trkMS(S.tronco))}
     ${row(W('Codo (media)','Elbow (mean)'),trkMS(S.codo))}
+    ${(()=>{const o=trkMS(at(S.kops,R.fwd));if(o)return `<tr><td>${esc(W('KOPS con el pie adelantado (≈ 3 en punto)',"KOPS with the foot forward (≈ 3 o'clock)"))}</td><td><b>${fmt(o.m,0)} mm</b> ± ${fmt(o.sd,0)}</td><td>${esc(o.m>=0?W('rodilla por delante de la vertical','knee ahead of the vertical'):W('rodilla por detrás de la vertical','knee behind the vertical'))}</td><td>n = ${o.n}</td></tr>`;
+      return caseFemur()?'':`<tr><td colspan="4" class="note">${esc(W('KOPS: escribe arriba el fémur entre marcadores para calcularlo en mm.','KOPS: enter the femur between markers above to get it in mm.'))}</td></tr>`;})()}
   </tbody></table><p class="note" style="margin:4px 0">${esc(W(`Lado analizado: ${R.useSide==='L'?'izquierdo':'derecho'} · cadencia ≈ ${per?Math.round(60/per):'–'} rpm · ${R.ext.length} máx. extensiones detectadas.`,`Side analysed: ${R.useSide==='L'?'left':'right'} · cadence ≈ ${per?Math.round(60/per):'–'} rpm · ${R.ext.length} max extensions detected.`))}</p>`;
 }
 function trkChart(){
@@ -3162,10 +3165,10 @@ function mkTop(g,w,h,b){   // brillo menos la media local (caja de 2b+1): las pe
   const t=new Float32Array(w*h);for(let y=0;y<h;y++){const ya=Math.max(0,y-b),yb=Math.min(h,y+b+1);for(let x=0;x<w;x++){const xa=Math.max(0,x-b),xb=Math.min(w,x+b+1);
     const s=I[yb*(w+1)+xb]-I[ya*(w+1)+xb]-I[yb*(w+1)+xa]+I[ya*(w+1)+xa];t[y*w+x]=g[y*w+x]-s/((yb-ya)*(xb-xa));}}return t;}
 function mkROI(p,m){const x0=Math.max(0,Math.floor(p[0]-m)),y0=Math.max(0,Math.floor(p[1]-m)),x1=Math.min(TRK.W,Math.ceil(p[0]+m+1)),y1=Math.min(TRK.H,Math.ceil(p[1]+m+1));return [x0,y0,x1-x0,y1-y0];}
-function mkPeak(g,p,pol,R,sig,cn){   // cn = {c:[x,y],L,tl}: la distancia al punto anterior de la cadena debe parecerse a la del fotograma marcado   // pico más fuerte cerca de p (con preferencia por la predicción) y su centroide subpíxel
+function mkPeak(g,p,pol,R,sig,cn){   // cn = [{c:[x,y],L,tl}]: la distancia al punto anterior de la cadena debe parecerse a la del fotograma marcado   // pico más fuerte cerca de p (con preferencia por la predicción) y su centroide subpíxel
   const {b,c}=mkScale(),[x0,y0,w,h]=mkROI(p,R+b+c+1);if(w<5||h<5)return null;
   const th=mkTop(mkGray(g,x0,y0,w,h),w,h,b);let best=-1e9,bx=0,by=0;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x0+x-p[0],dy=y0+y-p[1],d2=dx*dx+dy*dy;if(d2>R*R||(cn&&Math.abs(Math.hypot(x0+x-cn.c[0],y0+y-cn.c[1])-cn.L)>cn.tl))continue;const v=th[y*w+x]*(pol||1);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x0+x-p[0],dy=y0+y-p[1],d2=dx*dx+dy*dy;if(d2>R*R||(cn&&cn.some(q=>Math.abs(Math.hypot(x0+x-q.c[0],y0+y-q.c[1])-q.L)>q.tl)))continue;const v=th[y*w+x]*(pol||1);
     const sc=pol?v*Math.exp(-d2/(2*sig*sig)):Math.abs(th[y*w+x])*Math.exp(-d2/(2*sig*sig));if(sc>best){best=sc;bx=x;by=y;}}
   const pl=pol||(th[by*w+bx]>=0?1:-1),pk=th[by*w+bx]*pl;let sx=0,sy=0,sw=0;
   for(let y=Math.max(0,by-c);y<=Math.min(h-1,by+c);y++)for(let x=Math.max(0,bx-c);x<=Math.min(w-1,bx+c);x++){const v=th[y*w+x]*pl-pk/2;if(v>0){sx+=v*(x0+x);sy+=v*(y0+y);sw+=v;}}
@@ -3177,7 +3180,7 @@ function mkNCC(g,p,tpl,hp,R,cn){   // seguimiento por textura (correlación norm
   const {s}=mkScale(),r=Math.ceil(R/s),n=2*hp+1,m=r+hp,N=2*m+1,big=mkPatch(g,p,m,s);
   let tm=0;for(const v of tpl)tm+=v;tm/=tpl.length;let ts=0;for(const v of tpl)ts+=(v-tm)**2;ts=Math.sqrt(ts)||1;
   let best=-2,bi=0,bj=0;const sc=new Float32Array((2*r+1)*(2*r+1));
-  for(let oy=-r;oy<=r;oy++)for(let ox=-r;ox<=r;ox++){if(cn&&Math.abs(Math.hypot(p[0]+ox*s-cn.c[0],p[1]+oy*s-cn.c[1])-cn.L)>cn.tl){sc[(oy+r)*(2*r+1)+ox+r]=-2;continue;}let sm=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sm+=big[(j+oy+r)*N+i+ox+r];const mm=sm/(n*n);
+  for(let oy=-r;oy<=r;oy++)for(let ox=-r;ox<=r;ox++){if(cn&&cn.some(q=>Math.abs(Math.hypot(p[0]+ox*s-q.c[0],p[1]+oy*s-q.c[1])-q.L)>q.tl)){sc[(oy+r)*(2*r+1)+ox+r]=-2;continue;}let sm=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sm+=big[(j+oy+r)*N+i+ox+r];const mm=sm/(n*n);
     let num=0,den=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=big[(j+oy+r)*N+i+ox+r]-mm;num+=a*(tpl[j*n+i]-tm);den+=a*a;}
     const v=num/((Math.sqrt(den)||1)*ts)*Math.exp(-(ox*ox+oy*oy)/(2*(r*.7)**2)*.15);sc[(oy+r)*(2*r+1)+ox+r]=v;if(v>best){best=v;bi=ox;bj=oy;}}
   const at=(x,y)=>Math.abs(x)<=r&&Math.abs(y)<=r?sc[(y+r)*(2*r+1)+x+r]:best,par=(a,c0,b)=>{const d=a-2*c0+b;return d<0?.5*(a-b)/d:0;};
@@ -3186,15 +3189,17 @@ function mkInit(g,x,y){   // al hacer clic: busca la pegatina más cercana; si n
   const {R,c,s}=mkScale(),q=mkPeak(g,[x,y],0,Math.max(4,Math.round(R*.6)),c*3);
   if(q&&q.peak>=50)return {x:q.x,y:q.y,mode:'peak',pol:q.pol,pk:q.peak};
   const hp=7;return {x,y,mode:'tex',tpl:mkPatch(g,[x,y],hp,s),hp};}
-const MK_PARENT={l5:'troc',codo:'hombro',mano:'codo',rodilla:'troc',tobillo:'rodilla',talon:'tobillo',puntera:'tobillo'};
-function mkStep(g,st,mk,cn,hint){   // un fotograma: actualiza st={p,v}; devuelve [x,y,ok]. hint = donde la sitúa MediaPipe (con el desfase pegatina–MediaPipe)
-  const {R}=mkScale();let pr=st.lost&&hint?hint:[st.p[0]+st.v[0],st.p[1]+st.v[1]];
+// Distancias que apenas cambian: segmentos (15 %) y, en el pie, maléolo–talón–5.º metatarsiano (la zapatilla es rígida: 8 %)
+const MK_LINKS={l5:[['troc',.15]],codo:[['hombro',.15]],mano:[['codo',.15]],rodilla:[['troc',.15]],tobillo:[['rodilla',.15]],talon:[['tobillo',.08],['puntera',.08]],puntera:[['talon',.08],['tobillo',.08]]};
+const MK_FOOT=['tobillo','talon','puntera'];
+function mkStep(g,st,mk,cn,hint,prior){   // un fotograma: actualiza st={p,v}; devuelve [x,y,ok]. hint = donde la sitúa MediaPipe (con el desfase pegatina–MediaPipe); prior = donde debe estar por la forma rígida del pie
+  const {R}=mkScale();let pr=prior||(st.lost&&hint?hint:[st.p[0]+st.v[0],st.p[1]+st.v[1]]);
   const find=c=>{const q=mk.mode==='peak'?mkPeak(g,c,mk.pol,R,R*.6,cn):mkNCC(g,c,mk.tpl,mk.hp,R,cn);
     return q&&(mk.mode==='peak'?q.peak>=Math.max(10,mk.pk*.4):q.ncc>=.5)?q:null;};
   let q=find(pr);if(!q&&hint&&Math.hypot(hint[0]-pr[0],hint[1]-pr[1])>R*.3){q=find(hint);if(q)st.v=[0,0];}   // se busca también donde dice MediaPipe
   const ok=!!q;
   if(ok){const nv=[q.x-st.p[0],q.y-st.p[1]];st.v=[.6*nv[0]+.4*st.v[0],.6*nv[1]+.4*st.v[1]];st.p=[q.x,q.y];}
-  else{st.p=hint||pr;st.v=hint?[0,0]:[st.v[0]*.5,st.v[1]*.5];}
+  else{st.p=prior||hint||pr;st.v=prior||hint?[0,0]:[st.v[0]*.5,st.v[1]*.5];}
   st.lost=!ok;return [st.p[0],st.p[1],ok?1:0];}
 function mkStart(){
   if(!TRK.blob)return;trkPause();const k=trkFrame();TRK.mkFix=null;
@@ -3204,7 +3209,7 @@ function mkAsk(){const P=TRK.mkPick;if(!P)return;
   mkMsg(W(`Fotograma ${P.k+1}: haz clic en la pegatina del ${mkLab(MK_KEYS[P.i][0]).toLowerCase()} (o «Saltar» si no lleva).`,`Frame ${P.k+1}: click the ${mkLab(MK_KEYS[P.i][0]).toLowerCase()} sticker (or "Skip" if there is none).`));}
 function mkPickEnd(){const P=TRK.mkPick;TRK.mkPick=null;$('#trk-stage').style.cursor='';$('#trk-mk-skip').style.display='none';$('#trk-mk-done').style.display='none';
   const keys=Object.keys(P.pts);if(!keys.length){mkMsg('');trkOverlay();return;}
-  TRK.mk={k0:P.k,pts:P.pts,pos:null};$('#trk-mk-run').disabled=false;
+  TRK.mk={k0:P.k,pick:P.pts,pts:mkClone(P.pts),pos:null};$('#trk-mk-run').disabled=false;
   const tex=keys.filter(k=>P.pts[k].mode==='tex').map(mkLab);
   mkMsg(W(`${keys.length} puntos marcados. Pulsa «Seguir marcadores».`,`${keys.length} points marked. Press "Track markers".`)+(tex.length?W(` Sin pegatina visible (se sigue la textura): ${tex.join(', ')}.`,` No visible sticker (texture is tracked): ${tex.join(', ')}.`):''));trkOverlay();}
 function mkImgXY(e){const r=$('#trk-stage').getBoundingClientRect(),s=Math.min(r.width/TRK.W,r.height/TRK.H),ox=(r.width-TRK.W*s)/2,oy=(r.height-TRK.H*s)/2;
@@ -3213,30 +3218,47 @@ async function mkClick(e){
   if(!TRK.mkPick&&!TRK.mkFix)return;if(e.button!==0)return;e.preventDefault();const [x,y]=mkImgXY(e);if(x<0||y<0||x>TRK.W||y>TRK.H)return;
   const g=mkCtx(),m=mkInit(g,x,y);
   if(TRK.mkPick){const P=TRK.mkPick;if(trkFrame()!==P.k)await trkGo(P.k);P.pts[MK_KEYS[P.i][0]]=m;P.i++;mkAsk();trkOverlay();return;}
-  const key=TRK.mkFix;TRK.mkFix=null;$('#trk-stage').style.cursor='';$('#trk-mk-fix').value='';await mkTrack([key],trkFrame(),m);}
-async function mkTrack(keys,k0,fix){   // sigue los puntos desde k0 (hacia delante y, si es el seguimiento completo, también hacia atrás)
+  const key=TRK.mkFix;TRK.mkFix=null;$('#trk-stage').style.cursor='';$('#trk-mk-fix').value='';
+  const o=TRK.mk.pts[key],{R,c,s}=mkScale();let f;   // la pegatina sigue siendo la misma (polaridad y contraste): solo se recoloca
+  if(o.mode==='peak'){const q=mkPeak(g,[x,y],o.pol,Math.max(3,Math.round(R*.35)),c*2);f=q&&q.peak>=Math.max(10,o.pk*.4)?{...o,x:q.x,y:q.y}:{...o,x,y};}
+  else f={...o,x,y,tpl:mkPatch(g,[x,y],o.hp,s)};
+  await mkTrack([key],trkFrame(),f);}
+const mkClone=P=>Object.fromEntries(Object.entries(P).map(([k,v])=>[k,{...v}]));
+async function mkTrack(keys,k0,fix){   // sigue los puntos desde k0 hacia delante y hacia atrás; al corregir, solo hasta que vuelve a coincidir con lo anterior
   const n=Math.max(1,Math.round(TRK.dur*TRK.fps)),M=TRK.mk;if(!M)return;
   if(!M.pos){M.pos={};M.ok={};}
-  if(fix){M.pts[keys[0]]=Object.assign(fix,{k:k0});}
-  keys.forEach(k=>{M.pts[k].k=M.pts[k].k??k0;delete M.pts[k].L0;if(!M.pos[k]){M.pos[k]=new Float32Array(2*n).fill(NaN);M.ok[k]=new Uint8Array(n);}const m=M.pts[k];M.pos[k][2*k0]=m.x;M.pos[k][2*k0+1]=m.y;M.ok[k][k0]=1;});
+  const old={};if(fix){const key=keys[0];old.pos=M.pos[key].slice();old.ok=M.ok[key].slice();M.pts[key]=Object.assign(fix,{k:k0});}
+  keys.forEach(k=>{const m=M.pts[k];m.k=m.k??k0;m.L0s={};if(!M.pos[k]){M.pos[k]=new Float32Array(2*n).fill(NaN);M.ok[k]=new Uint8Array(n);}M.pos[k][2*k0]=m.x;M.pos[k][2*k0+1]=m.y;M.ok[k][k0]=1;});
+  const at=(key,k)=>{const A=M.pos[key];return A&&isFinite(A[2*k])?[A[2*k],A[2*k+1]]:null;};
+  const L0=(key,pa)=>{const m=M.pts[key];if(m.L0s[pa]===undefined){const P=at(pa,m.k);m.L0s[pa]=P?Math.hypot(m.x-P[0],m.y-P[1]):0;}return m.L0s[pa];};
+  const rigid=(key,cur)=>{   // pie rígido: con los otros dos puntos del pie se sabe dónde debe estar este (misma forma que en el fotograma marcado)
+    if(!MK_FOOT.includes(key))return null;const o=MK_FOOT.filter(x=>x!==key&&cur[x]&&M.pts[x]);if(o.length<2)return null;
+    const m=M.pts[key],A0=at(o[0],m.k),B0=at(o[1],m.k);if(!A0||!B0)return null;const A=cur[o[0]],B=cur[o[1]];
+    const ux=B0[0]-A0[0],uy=B0[1]-A0[1],vx=B[0]-A[0],vy=B[1]-A[1],d=ux*ux+uy*uy;if(!d)return null;
+    const rx=(vx*ux+vy*uy)/d,ry=(vy*ux-vx*uy)/d,px=m.x-A0[0],py=m.y-A0[1];return [A[0]+px*rx-py*ry,A[1]+px*ry+py*rx];};
   trkPause();TRK.cancel=false;['#trk-mk-run','#trk-mk-start','#trk-run'].forEach(s=>$(s).disabled=true);$('#trk-stop').style.display='';const t0=performance.now();
-  const dirs=fix?[1]:[1,-1],mp=$('#trk-mk-chk').checked&&TRK.mpFrames&&TRK.mpFrames.length===n?TRK.mpFrames:null,ms=mp?mkMpSide(mp):'L';
+  const mp=$('#trk-mk-chk').checked&&TRK.mpFrames&&TRK.mpFrames.length===n?TRK.mpFrames:null,ms=mp?mkMpSide(mp):'L',{R,c}=mkScale();
   const mpAt=(key,k)=>{const f=mp&&mp[k],p=f&&f[key+ms];return p&&p[2]>.3?[p[0]*TRK.W,p[1]*TRK.H]:null;};
-  try{for(const d of dirs){const st={},off={};keys.forEach(k=>{st[k]={p:[M.pts[k].x,M.pts[k].y],v:[0,0]};const m0=mpAt(k,k0);if(m0)off[k]=[M.pts[k].x-m0[0],M.pts[k].y-m0[1]];});
+  try{for(const d of [1,-1]){const st={},off={};let same=0;keys.forEach(k=>{st[k]={p:[M.pts[k].x,M.pts[k].y],v:[0,0]};const m0=mpAt(k,k0);if(m0)off[k]=[M.pts[k].x-m0[0],M.pts[k].y-m0[1]];});
       for(let k=k0+d;k>=0&&k<n&&!TRK.cancel;k+=d){const g=await mkFrame(k);
         const cur={};Object.keys(M.pos).forEach(key=>{if(!keys.includes(key)&&M.ok[key][k])cur[key]=[M.pos[key][2*k],M.pos[key][2*k+1]];});
-        keys.forEach(key=>{const pa=MK_PARENT[key],m=M.pts[key];let cn=null;
-          if(pa&&cur[pa]&&M.pts[pa]&&m.L0==null){const P0=[M.pos[pa][2*m.k],M.pos[pa][2*m.k+1]];if(isFinite(P0[0]))m.L0=Math.hypot(m.x-P0[0],m.y-P0[1]);}
-          if(pa&&cur[pa]&&m.L0>0)cn={c:cur[pa],L:m.L0,tl:Math.max(m.L0*.15,mkScale().R*.6)};   // margen: 15 % del segmento (mín. medio radio de búsqueda en segmentos cortos)
+        let rejoin=false;
+        keys.forEach(key=>{const m=M.pts[key],cn=[];
+          (MK_LINKS[key]||[]).forEach(([pa,tol])=>{const L=cur[pa]?L0(key,pa):0;if(L>0)cn.push({c:cur[pa],L,tl:Math.max(L*tol,R*(tol<.1?.35:.6))});});
           const mq=mpAt(key,k),hint=mq&&off[key]?[mq[0]+off[key][0],mq[1]+off[key][1]]:null;
-          const r=mkStep(g,st[key],m,cn,hint);if(r[2]){cur[key]=[r[0],r[1]];if(mq){const o=[r[0]-mq[0],r[1]-mq[1]];off[key]=off[key]?[.85*off[key][0]+.15*o[0],.85*off[key][1]+.15*o[1]]:o;}}M.pos[key][2*k]=r[0];M.pos[key][2*k+1]=r[1];M.ok[key][k]=r[2];});
+          const r=mkStep(g,st[key],m,cn.length?cn:null,hint,rigid(key,cur));
+          if(r[2]){cur[key]=[r[0],r[1]];if(mq){const o=[r[0]-mq[0],r[1]-mq[1]];off[key]=off[key]?[.85*off[key][0]+.15*o[0],.85*off[key][1]+.15*o[1]]:o;}}
+          if(fix){const op=[old.pos[2*k],old.pos[2*k+1]];if(old.ok[k]&&r[2]&&Math.hypot(r[0]-op[0],r[1]-op[1])<Math.max(1.5,c))same++;else same=0;if(same>=3)rejoin=true;}
+          M.pos[key][2*k]=r[0];M.pos[key][2*k+1]=r[1];M.ok[key][k]=r[2];});
+        if(rejoin)break;   // ya coincide con el seguimiento anterior: el resto se deja como estaba
         if(k%5===0){trkProg(W(`Siguiendo marcadores… ${k+1}/${n}`,`Tracking markers… ${k+1}/${n}`));await new Promise(r=>setTimeout(r,0));}}}}
   finally{['#trk-mk-run','#trk-mk-start','#trk-run'].forEach(s=>$(s).disabled=!TRK.blob);$('#trk-stop').style.display='none';}
   if(TRK.cancel){trkProg(W('Parado.','Stopped.'));return;}
   const lost=Object.keys(M.pos).map(k=>{let c=0;for(const v of M.ok[k])if(!v)c++;return c?`${mkLab(k)} ${c}`:null;}).filter(Boolean);
   trkProg(W(`Hecho en ${fmt((performance.now()-t0)/1000,1)} s.`,`Done in ${fmt((performance.now()-t0)/1000,1)} s.`));
-  mkMsg(lost.length?W(`Fotogramas en que se perdió la pegatina: ${lost.join(' · ')} (de ${n}). En huecos cortos se estima; en los largos se usa MediaPipe si lo has pasado, o no se calcula ese ángulo. Revisa y corrige si hace falta.`,`Frames where the sticker was lost: ${lost.join(' · ')} (of ${n}). Short gaps are estimated; long ones use MediaPipe if you ran it, otherwise that angle is not computed. Check and correct if needed.`)
-    :W('Todos los marcadores seguidos en todos los fotogramas. Revisa el vídeo y corrige si ves algún punto desplazado.','All markers tracked in every frame. Check the video and correct any point that drifts.'));
+  let fixed='';if(fix){const key=keys[0],A=M.pos[key];let ch=0;for(let k=0;k<n;k++)if(!(Math.hypot(A[2*k]-old.pos[2*k],A[2*k+1]-old.pos[2*k+1])<1))ch++;fixed=W(`${mkLab(key)} corregido en ${ch} fotogramas. `,`${mkLab(key)} corrected in ${ch} frames. `);}
+  mkMsg(fixed+(lost.length?W(`Fotogramas en que se perdió la pegatina: ${lost.join(' · ')} (de ${n}). En huecos cortos se estima; en los largos se usa MediaPipe si lo has pasado, o no se calcula ese ángulo. Revisa y corrige si hace falta.`,`Frames where the sticker was lost: ${lost.join(' · ')} (of ${n}). Short gaps are estimated; long ones use MediaPipe if you ran it, otherwise that angle is not computed. Check and correct if needed.`)
+    :W('Todos los marcadores seguidos en todos los fotogramas. Revisa el vídeo y corrige si ves algún punto desplazado.','All markers tracked in every frame. Check the video and correct any point that drifts.')));
   mkFixList();mkBuild();await trkGo(k0);}
 function mkFixList(){const s=$('#trk-mk-fix');if(!s)return;const ks=TRK.mk&&TRK.mk.pos?Object.keys(TRK.mk.pos):[];s.style.display=ks.length?'':'none';
   s.innerHTML=`<option value="">${esc(W('Corregir un punto…','Correct a point…'))}</option>`+ks.map(k=>`<option value="${k}">${esc(mkLab(k))}</option>`).join('');}
@@ -3291,11 +3313,12 @@ function bindMarkers(){
   $('#trk-mk-start').onclick=mkStart;$('#trk-mk-chk').onchange=()=>{if(TRK.mk&&TRK.mk.pos)mkBuild();};
   $('#trk-mk-skip').onclick=()=>{const P=TRK.mkPick;if(!P)return;P.i++;mkAsk();};
   $('#trk-mk-done').onclick=()=>{if(TRK.mkPick)mkPickEnd();};
-  $('#trk-mk-run').onclick=()=>{const M=TRK.mk;if(!M)return;M.pos=null;mkTrack(Object.keys(M.pts),M.k0);};
+  $('#trk-mk-run').onclick=()=>{const M=TRK.mk;if(!M)return;M.pos=null;M.pts=mkClone(M.pick);mkTrack(Object.keys(M.pts),M.k0);};
   $('#trk-mk-fix').onchange=e=>{const k=e.target.value;if(!k)return;trkPause();TRK.mkFix=k;$('#trk-stage').style.cursor='crosshair';
-    mkMsg(W(`Haz clic en la posición correcta del ${mkLab(k).toLowerCase()} en este fotograma: se volverá a seguir desde aquí hacia delante.`,`Click the correct position of the ${mkLab(k).toLowerCase()} on this frame: it will be tracked again from here onwards.`));};
+    mkMsg(W(`Haz clic en la posición correcta del ${mkLab(k).toLowerCase()} en este fotograma: se vuelve a seguir hacia delante y hacia atrás hasta que coincide con lo que ya estaba bien.`,`Click the correct position of the ${mkLab(k).toLowerCase()} on this frame: it is tracked again forwards and backwards until it matches what was already right.`));};
 }
-function trkShow(){trkLang();trkSlots();trkList();trkDevices();trkOverlay();}
+function trkFemSync(){const e=$('#trk-fem');if(e&&document.activeElement!==e){const f=caseFemur();e.value=f?String(f).replace('.',W(',','.')):'';}}
+function trkShow(){trkFemSync();trkLang();trkSlots();trkList();trkDevices();trkOverlay();}
 function bindTrack(){
   $('#trk-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)trkLoad(f,f.name,0,null);};
   $('#trk-cam').onclick=trkCamOn;$('#trk-rec').onclick=trkRecord;$('#trk-save').onclick=trkSave;$('#trk-dl').onclick=trkDownload;
@@ -3306,6 +3329,10 @@ function bindTrack(){
   $('#trk-run').onclick=trkRun;$('#trk-stop').onclick=()=>{TRK.cancel=true;};
   $('#trk-var').onchange=trkChart;$('#trk-showov').onchange=trkOverlay;
   $('#trk-goext').onclick=()=>trkNext(TRK.res?TRK.res.ext:[]);$('#trk-go90').onclick=()=>trkNext(TRK.res?TRK.res.fwd:[]);
+  $('#trk-fem').onchange=e=>{const t=e.target.value.trim(),n=parseFloat(t.replace(',','.'));if(!CUR)return;
+    if(t&&!(n>=15&&n<=80)){toast(W('Escribe el fémur en cm (por ejemplo 42,5).','Enter the femur in cm (e.g. 42.5).'),1);trkFemSync();return;}
+    CUR.v.femur_marc=t?String(Math.round(n*10)/10).replace('.',','):'';const el=document.querySelector('[data-k="femur_marc"]');if(el)el.value=CUR.v.femur_marc;
+    setDirty(true);scheduleDraft();if(TRK.res)trkAnalyse();if(t)toast(W(`Fémur ${fmtCm(n)}: KOPS en mm`,`Femur ${fmtCm(n)}: KOPS in mm`));};
   $('#trk-send').onclick=trkSend;$('#trk-csv').onclick=trkCSV;
   $('#trk-chart').onclick=e=>{const c=e.currentTarget;if(!c._X||!c._n)return;const r=c.getBoundingClientRect(),x=e.clientX-r.left;const L=40,w=c.clientWidth-L-8;trkGo(Math.round((x-L)/w*(c._n-1)));};
   $('#trk-video').addEventListener('seeked',trkOnSeeked);
