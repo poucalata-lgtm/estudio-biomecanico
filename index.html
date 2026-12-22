@@ -375,7 +375,6 @@ body.pdfcap .repwrap{display:block;padding:0}
 
     <h3 data-es="2 · Seguimiento automático (MediaPipe)" data-en="2 · Automatic tracking (MediaPipe)"></h3>
     <div class="trk-row">
-      <select id="trk-model"><option value="lite" data-es="Modelo rápido" data-en="Fast model"></option><option value="full" data-es="Modelo normal" data-en="Normal model"></option><option value="heavy" data-es="Modelo preciso (más lento)" data-en="Accurate model (slower)"></option></select>
       <select id="trk-side"><option value="auto" data-es="Lado: automático" data-en="Side: automatic"></option><option value="L" data-es="Lado izquierdo" data-en="Left side"></option><option value="R" data-es="Lado derecho" data-en="Right side"></option></select>
       <button class="btn pri" id="trk-run" disabled data-es="🤖 Detectar articulaciones" data-en="🤖 Detect joints"></button>
       <button class="btn" id="trk-stop" style="display:none" data-es="Parar" data-en="Stop"></button>
@@ -391,6 +390,8 @@ body.pdfcap .repwrap{display:block;padding:0}
       <select id="trk-mk-fix" style="display:none"></select>
       <span class="note" id="trk-mk-msg" style="margin:0"></span>
     </div>
+    <div class="trk-row"><label><input type="checkbox" id="trk-mk-chk" checked> <span data-es="Cotejar con MediaPipe: si una pegatina se pierde o se separa mucho de lo que ve MediaPipe, se usa MediaPipe en esos fotogramas (pasa primero «Detectar articulaciones»: así también ayuda a reencontrar las pegatinas que se pierden, como la de la puntera)" data-en="Cross-check with MediaPipe: if a sticker is lost or moves far from what MediaPipe sees, MediaPipe is used in those frames (run &quot;Detect joints&quot; first: it then also helps to find lost stickers again, such as the toe one)"></span></label></div>
+    <div id="trk-mk-cmp"></div>
     <div id="trk-res-box" style="display:none">
       <div class="trk-row">
         <select id="trk-var"></select>
@@ -3026,7 +3027,8 @@ async function trkLoadMP(model){
 }
 const trkProg=t=>{const e=$('#trk-prog');if(e)e.textContent=t||'';};
 async function trkRun(){
-  if(!TRK.blob)return;trkPause();const model=$('#trk-model').value;LS.set('trk_model',model);LS.set('trk_side',$('#trk-side').value);
+  if(!TRK.blob)return;trkPause();const model='heavy';   // siempre el modelo preciso
+  LS.set('trk_side',$('#trk-side').value);
   let lm;try{lm=await trkLoadMP(model);}catch(e){trkProg('');return trkMsg(W('No se pudo cargar MediaPipe: ','Could not load MediaPipe: ')+e.message,1);}
   const v=trkV(),n=Math.max(1,Math.round(TRK.dur*TRK.fps)),frames=new Array(n).fill(null);TRK.cancel=false;
   $('#trk-run').disabled=true;$('#trk-stop').style.display='';const t0=performance.now();let errs=0,retried=false;
@@ -3185,13 +3187,15 @@ function mkInit(g,x,y){   // al hacer clic: busca la pegatina más cercana; si n
   if(q&&q.peak>=50)return {x:q.x,y:q.y,mode:'peak',pol:q.pol,pk:q.peak};
   const hp=7;return {x,y,mode:'tex',tpl:mkPatch(g,[x,y],hp,s),hp};}
 const MK_PARENT={l5:'troc',codo:'hombro',mano:'codo',rodilla:'troc',tobillo:'rodilla',talon:'tobillo',puntera:'tobillo'};
-function mkStep(g,st,mk,cn){   // un fotograma: actualiza st={p,v}; devuelve [x,y,ok]
-  const {R}=mkScale(),pr=[st.p[0]+st.v[0],st.p[1]+st.v[1]];let q=null,ok=false;
-  if(mk.mode==='peak'){q=mkPeak(g,pr,mk.pol,R,R*.6,cn);ok=!!q&&q.peak>=Math.max(10,mk.pk*.4);}
-  else{q=mkNCC(g,pr,mk.tpl,mk.hp,R,cn);ok=!!q&&q.ncc>=.5;}
+function mkStep(g,st,mk,cn,hint){   // un fotograma: actualiza st={p,v}; devuelve [x,y,ok]. hint = donde la sitúa MediaPipe (con el desfase pegatina–MediaPipe)
+  const {R}=mkScale();let pr=st.lost&&hint?hint:[st.p[0]+st.v[0],st.p[1]+st.v[1]];
+  const find=c=>{const q=mk.mode==='peak'?mkPeak(g,c,mk.pol,R,R*.6,cn):mkNCC(g,c,mk.tpl,mk.hp,R,cn);
+    return q&&(mk.mode==='peak'?q.peak>=Math.max(10,mk.pk*.4):q.ncc>=.5)?q:null;};
+  let q=find(pr);if(!q&&hint&&Math.hypot(hint[0]-pr[0],hint[1]-pr[1])>R*.3){q=find(hint);if(q)st.v=[0,0];}   // se busca también donde dice MediaPipe
+  const ok=!!q;
   if(ok){const nv=[q.x-st.p[0],q.y-st.p[1]];st.v=[.6*nv[0]+.4*st.v[0],.6*nv[1]+.4*st.v[1]];st.p=[q.x,q.y];}
-  else{st.p=pr;st.v=[st.v[0]*.5,st.v[1]*.5];}
-  return [st.p[0],st.p[1],ok?1:0];}
+  else{st.p=hint||pr;st.v=hint?[0,0]:[st.v[0]*.5,st.v[1]*.5];}
+  st.lost=!ok;return [st.p[0],st.p[1],ok?1:0];}
 function mkStart(){
   if(!TRK.blob)return;trkPause();const k=trkFrame();TRK.mkFix=null;
   TRK.mkPick={k,i:0,pts:{}};$('#trk-stage').style.cursor='crosshair';$('#trk-mk-skip').style.display='';$('#trk-mk-done').style.display='';mkAsk();trkOverlay();}
@@ -3216,14 +3220,16 @@ async function mkTrack(keys,k0,fix){   // sigue los puntos desde k0 (hacia delan
   if(fix){M.pts[keys[0]]=Object.assign(fix,{k:k0});}
   keys.forEach(k=>{M.pts[k].k=M.pts[k].k??k0;delete M.pts[k].L0;if(!M.pos[k]){M.pos[k]=new Float32Array(2*n).fill(NaN);M.ok[k]=new Uint8Array(n);}const m=M.pts[k];M.pos[k][2*k0]=m.x;M.pos[k][2*k0+1]=m.y;M.ok[k][k0]=1;});
   trkPause();TRK.cancel=false;['#trk-mk-run','#trk-mk-start','#trk-run'].forEach(s=>$(s).disabled=true);$('#trk-stop').style.display='';const t0=performance.now();
-  const dirs=fix?[1]:[1,-1];
-  try{for(const d of dirs){const st={};keys.forEach(k=>st[k]={p:[M.pts[k].x,M.pts[k].y],v:[0,0]});
+  const dirs=fix?[1]:[1,-1],mp=$('#trk-mk-chk').checked&&TRK.mpFrames&&TRK.mpFrames.length===n?TRK.mpFrames:null,ms=mp?mkMpSide(mp):'L';
+  const mpAt=(key,k)=>{const f=mp&&mp[k],p=f&&f[key+ms];return p&&p[2]>.3?[p[0]*TRK.W,p[1]*TRK.H]:null;};
+  try{for(const d of dirs){const st={},off={};keys.forEach(k=>{st[k]={p:[M.pts[k].x,M.pts[k].y],v:[0,0]};const m0=mpAt(k,k0);if(m0)off[k]=[M.pts[k].x-m0[0],M.pts[k].y-m0[1]];});
       for(let k=k0+d;k>=0&&k<n&&!TRK.cancel;k+=d){const g=await mkFrame(k);
         const cur={};Object.keys(M.pos).forEach(key=>{if(!keys.includes(key)&&M.ok[key][k])cur[key]=[M.pos[key][2*k],M.pos[key][2*k+1]];});
         keys.forEach(key=>{const pa=MK_PARENT[key],m=M.pts[key];let cn=null;
           if(pa&&cur[pa]&&M.pts[pa]&&m.L0==null){const P0=[M.pos[pa][2*m.k],M.pos[pa][2*m.k+1]];if(isFinite(P0[0]))m.L0=Math.hypot(m.x-P0[0],m.y-P0[1]);}
           if(pa&&cur[pa]&&m.L0>0)cn={c:cur[pa],L:m.L0,tl:Math.max(m.L0*.15,mkScale().R*.6)};   // margen: 15 % del segmento (mín. medio radio de búsqueda en segmentos cortos)
-          const r=mkStep(g,st[key],m,cn);if(r[2])cur[key]=[r[0],r[1]];M.pos[key][2*k]=r[0];M.pos[key][2*k+1]=r[1];M.ok[key][k]=r[2];});
+          const mq=mpAt(key,k),hint=mq&&off[key]?[mq[0]+off[key][0],mq[1]+off[key][1]]:null;
+          const r=mkStep(g,st[key],m,cn,hint);if(r[2]){cur[key]=[r[0],r[1]];if(mq){const o=[r[0]-mq[0],r[1]-mq[1]];off[key]=off[key]?[.85*off[key][0]+.15*o[0],.85*off[key][1]+.15*o[1]]:o;}}M.pos[key][2*k]=r[0];M.pos[key][2*k+1]=r[1];M.ok[key][k]=r[2];});
         if(k%5===0){trkProg(W(`Siguiendo marcadores… ${k+1}/${n}`,`Tracking markers… ${k+1}/${n}`));await new Promise(r=>setTimeout(r,0));}}}}
   finally{['#trk-mk-run','#trk-mk-start','#trk-run'].forEach(s=>$(s).disabled=!TRK.blob);$('#trk-stop').style.display='none';}
   if(TRK.cancel){trkProg(W('Parado.','Stopped.'));return;}
@@ -3235,27 +3241,54 @@ async function mkTrack(keys,k0,fix){   // sigue los puntos desde k0 (hacia delan
 function mkFixList(){const s=$('#trk-mk-fix');if(!s)return;const ks=TRK.mk&&TRK.mk.pos?Object.keys(TRK.mk.pos):[];s.style.display=ks.length?'':'none';
   s.innerHTML=`<option value="">${esc(W('Corregir un punto…','Correct a point…'))}</option>`+ks.map(k=>`<option value="${k}">${esc(mkLab(k))}</option>`).join('');}
 function mkMpSide(fr){const sd=$('#trk-side').value;if(sd==='L'||sd==='R')return sd;let l=0,r=0;fr.forEach(f=>{if(!f)return;['troc','rodilla','tobillo','talon','puntera'].forEach(k=>{l+=f[k+'L'][2];r+=f[k+'R'][2];});});return l>=r?'L':'R';}
-function mkBuild(){   // une marcadores y (si lo hay) MediaPipe en el mismo formato que el seguimiento automático
+function mkBuild(){   // une marcadores y MediaPipe (cotejo) en el mismo formato que el seguimiento automático
   const M=TRK.mk;if(!M||!M.pos)return;const n=Math.max(1,Math.round(TRK.dur*TRK.fps)),mp=TRK.mpFrames&&TRK.mpFrames.length===n?TRK.mpFrames:null,ms=mp?mkMpSide(mp):'L';
-  const frames=new Array(n).fill(null),GAP=Math.max(3,Math.round(TRK.fps*.08)),use={};
+  const chk=$('#trk-mk-chk').checked,GAP=Math.max(3,Math.round(TRK.fps*.08)),use={},off={},susp={},med=a=>{const b=[...a].sort((x,y)=>x-y);return b.length?b[b.length>>1]:0;};
+  const mpP=(key,k)=>{const f=mp&&mp[k],p=f&&f[key+ms];return p&&p[2]>.3?[p[0]*TRK.W,p[1]*TRK.H]:null;};
   Object.keys(M.pos).forEach(key=>{const ok=M.ok[key],u=new Uint8Array(n);   // huecos cortos: la estimación vale; largos: MediaPipe o nada
     for(let k=0;k<n;){if(ok[k]){u[k]=1;k++;continue;}let e=k;while(e<n&&!ok[e])e++;if(e-k<=GAP&&k>0&&e<n)for(let j=k;j<e;j++)u[j]=1;k=e;}use[key]=u;});
-  for(let k=0;k<n;k++){const f={};let any=false;
-    Object.keys(MP_IDX).concat(['l5']).forEach(key=>{let p=null;const A=M.pos[key];
-      if(A&&use[key][k]&&isFinite(A[2*k]))p=[A[2*k]/TRK.W,A[2*k+1]/TRK.H,M.ok[key][k]?1:.5];else if(mp&&mp[k]&&mp[k][key+ms])p=mp[k][key+ms];
+  let thigh=0;
+  if(mp){const tl=[];for(let k=0;k<n;k++){const a=mpP('troc',k),b=mpP('rodilla',k);if(a&&b)tl.push(Math.hypot(a[0]-b[0],a[1]-b[1]));}thigh=med(tl);
+    Object.keys(M.pos).forEach(key=>{if(!MP_IDX[key])return;const A=M.pos[key],dx=[],dy=[];
+      for(let k=0;k<n;k++){const q=mpP(key,k);if(M.ok[key][k]&&q){dx.push(A[2*k]-q[0]);dy.push(A[2*k+1]-q[1]);}}
+      if(dx.length<5)return;off[key]=[med(dx),med(dy)];const sp=new Uint8Array(n);
+      for(let k=0;k<n;k++){const q=mpP(key,k);if(use[key][k]&&q&&thigh&&Math.hypot(A[2*k]-q[0]-off[key][0],A[2*k+1]-q[1]-off[key][1])>.25*thigh)sp[k]=1;}susp[key]=sp;});}
+  const frames=new Array(n).fill(null),onlyMk=new Array(n).fill(null),cnt={};
+  for(let k=0;k<n;k++){const f={},g={};let any=false;
+    Object.keys(MP_IDX).concat(['l5']).forEach(key=>{let p=null;const A=M.pos[key];const c=cnt[key]||(cnt[key]={mk:0,mp:0,sus:0,none:0});
+      const mk=A&&use[key][k]&&isFinite(A[2*k]);if(mk)g[key+'L']=g[key+'R']=[A[2*k]/TRK.W,A[2*k+1]/TRK.H,1];
+      if(mk&&!(chk&&susp[key]&&susp[key][k])){p=[A[2*k]/TRK.W,A[2*k+1]/TRK.H,M.ok[key][k]?1:.5];c.mk++;}
+      else if(mp&&mpP(key,k)&&(chk||!A)){const q=mpP(key,k),o=off[key]||[0,0];p=[(q[0]+o[0])/TRK.W,(q[1]+o[1])/TRK.H,.6];if(A){c.mp++;if(mk)c.sus++;}}
+      else if(A)c.none++;
       if(p){f[key+'L']=p;f[key+'R']=p;any=true;}});
-    frames[k]=any?f:null;}
-  TRK.res={model:'markers'+(mp?'+mp':''),side:'L',frames,mk:true};trkAnalyse();
+    frames[k]=any?f:null;onlyMk[k]=Object.keys(g).length?g:null;}
+  TRK.res={model:'markers'+(mp?'+mp':''),side:'L',frames,mk:true};trkAnalyse();mkCompare(onlyMk,mp,ms,cnt,n);
   if(TRK.driveId&&GD.ok)trkSaveRes().catch(()=>{});}
+function mkSeries(frames,side){   // ángulos fotograma a fotograma (sin suavizar) para el cotejo
+  const fem=caseFemur(),S={};TRK_VARS.forEach(([k])=>S[k]=[]);
+  frames.forEach((f,i)=>{TRK_VARS.forEach(([k])=>S[k][i]=null);if(!f)return;const P={};BIKE_SETS.mp.forEach(k=>{const p=f[k+side];if(p&&p[2]>.3)P[k]=[p[0]*TRK.W,p[1]*TRK.H];});
+    bikeMeasures({t:'bike',set:'mp',p:BIKE_SETS.mp.map(k=>P[k])},0,fem).forEach(m=>{if(S[m.key])S[m.key][i]=m.val;});
+    if(P.hombro&&P.troc&&P.rodilla)S.cadera2[i]=angDeg(P.hombro,P.troc,P.rodilla);});return S;}
+function mkCompare(onlyMk,mp,ms,cnt,n){
+  const box=$('#trk-mk-cmp');if(!box)return;const M=TRK.mk,keys=Object.keys(M.pos),f1=x=>fmt(x,1),pc=x=>Math.round(100*x/n)+' %';
+  let h=`<table class="trk-t"><thead><tr><th>${esc(W('Punto','Point'))}</th><th>${esc(W('Con pegatina','With sticker'))}</th><th>${esc(W('Con MediaPipe','With MediaPipe'))}</th><th>${esc(W('No coincidía','Did not match'))}</th><th>${esc(W('Sin dato','No data'))}</th></tr></thead><tbody>`+
+    keys.map(k=>{const c=cnt[k]||{mk:0,mp:0,sus:0,none:0};return `<tr><td>${esc(mkLab(k))}</td><td>${pc(c.mk)}</td><td>${mp&&k!=='l5'?pc(c.mp):'–'}</td><td>${mp&&k!=='l5'?c.sus:'–'}</td><td>${c.none?pc(c.none):'–'}</td></tr>`;}).join('')+'</tbody></table>';
+  if(mp){const A=mkSeries(onlyMk,'L'),B=mkSeries(mp,ms);
+    const rows=TRK_VARS.map(([k,es,en])=>{const d=[],a=[],b=[];for(let i=0;i<n;i++){if(A[k][i]!=null&&B[k][i]!=null){d.push(A[k][i]-B[k][i]);a.push(A[k][i]);b.push(B[k][i]);}}
+      if(d.length<10)return '';const ms_=trkMS(d),ma=trkMS(a),mb=trkMS(b);
+      return `<tr><td>${esc(W(es,en))}</td><td>${f1(ma.m)}°</td><td>${f1(mb.m)}°</td><td><b>${ms_.m>0?'+':''}${f1(ms_.m)}°</b> ± ${f1(ms_.sd)}</td><td>${d.length}</td></tr>`;}).join('');
+    if(rows)h+=`<p class="note" style="margin:8px 0 2px">${esc(W('Cotejo de ángulos en los fotogramas con ambos datos (pegatinas − MediaPipe):','Angle cross-check on frames with both (stickers − MediaPipe):'))}</p><table class="trk-t"><thead><tr><th>${esc(W('Variable','Variable'))}</th><th>${esc(W('Pegatinas','Stickers'))}</th><th>MediaPipe</th><th>${esc(W('Diferencia media ± DE','Mean difference ± SD'))}</th><th>${esc(W('Fotogramas','Frames'))}</th></tr></thead><tbody>${rows}</tbody></table>`;}
+  else h+=`<p class="note" style="margin:6px 0">${esc(W('Pasa «Detectar articulaciones» para cotejar con MediaPipe y rellenar los puntos que se pierdan.','Run "Detect joints" to cross-check with MediaPipe and fill points that get lost.'))}</p>`;
+  box.innerHTML=h;}
 function mkDraw(g,Q,dpr){   // anillos de las pegatinas (amarillo = seguida, rojo = perdida y estimada)
   if(TRK.mkPick){const P=TRK.mkPick;Object.entries(P.pts).forEach(([k,m])=>{const q=Q([m.x,m.y]);g.strokeStyle=m.mode==='tex'?'#38bdf8':'#facc15';g.lineWidth=2*dpr;g.beginPath();g.arc(q[0],q[1],8*dpr,0,7);g.stroke();
       g.font=`600 ${11*dpr}px Roboto, Arial`;g.fillStyle='#facc15';g.fillText(mkLab(k),q[0]+10*dpr,q[1]-8*dpr);});return;}
   const M=TRK.mk;if(!M||!M.pos||!$('#trk-showov').checked)return;const k=trkFrame();
   Object.keys(M.pos).forEach(key=>{const A=M.pos[key];if(!isFinite(A[2*k]))return;const q=Q([A[2*k],A[2*k+1]]);g.strokeStyle=M.ok[key][k]?'#facc15':'#ef4444';g.lineWidth=1.6*dpr;g.beginPath();g.arc(q[0],q[1],7*dpr,0,7);g.stroke();});}
-function mkReset(){TRK.mk=null;TRK.mkPick=null;TRK.mkFix=null;TRK.mpFrames=null;const r=$('#trk-mk-run');if(r)r.disabled=true;['#trk-mk-skip','#trk-mk-done'].forEach(s=>{const e=$(s);if(e)e.style.display='none';});mkFixList();mkMsg('');}
+function mkReset(){const cb=$('#trk-mk-cmp');if(cb)cb.innerHTML='';TRK.mk=null;TRK.mkPick=null;TRK.mkFix=null;TRK.mpFrames=null;const r=$('#trk-mk-run');if(r)r.disabled=true;['#trk-mk-skip','#trk-mk-done'].forEach(s=>{const e=$(s);if(e)e.style.display='none';});mkFixList();mkMsg('');}
 function bindMarkers(){
   $('#trk-stage').addEventListener('pointerdown',mkClick);
-  $('#trk-mk-start').onclick=mkStart;
+  $('#trk-mk-start').onclick=mkStart;$('#trk-mk-chk').onchange=()=>{if(TRK.mk&&TRK.mk.pos)mkBuild();};
   $('#trk-mk-skip').onclick=()=>{const P=TRK.mkPick;if(!P)return;P.i++;mkAsk();};
   $('#trk-mk-done').onclick=()=>{if(TRK.mkPick)mkPickEnd();};
   $('#trk-mk-run').onclick=()=>{const M=TRK.mk;if(!M)return;M.pos=null;mkTrack(Object.keys(M.pts),M.k0);};
@@ -3269,8 +3302,7 @@ function bindTrack(){
   $('#trk-play').onclick=trkPlay;$('#trk-prev').onclick=()=>trkGo(trkFrame()-1);$('#trk-next').onclick=()=>trkGo(trkFrame()+1);
   $('#trk-pos').oninput=e=>trkGo(+e.target.value);
   {const sp=$('#trk-speed');sp.value=LS.get('cam_speed')||50;sp.oninput=()=>{LS.set('cam_speed',sp.value);trkSpeedLbl();const v=trkV();if(TRK.playing)v.playbackRate=trkSpeed();};}
-  ['res','dur','model','side'].forEach(k=>{const v=LS.get('trk_'+k),s=$('#trk-'+k);if(v&&[...s.options].some(o=>o.value===v))s.value=v;});
-  if(!LS.get('trk_model'))$('#trk-model').value='full';
+  ['res','dur','side'].forEach(k=>{const v=LS.get('trk_'+k),s=$('#trk-'+k);if(v&&[...s.options].some(o=>o.value===v))s.value=v;});
   $('#trk-run').onclick=trkRun;$('#trk-stop').onclick=()=>{TRK.cancel=true;};
   $('#trk-var').onchange=trkChart;$('#trk-showov').onchange=trkOverlay;
   $('#trk-goext').onclick=()=>trkNext(TRK.res?TRK.res.ext:[]);$('#trk-go90').onclick=()=>trkNext(TRK.res?TRK.res.fwd:[]);
