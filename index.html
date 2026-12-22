@@ -2859,8 +2859,8 @@ const MP_MODELS={lite:'https://storage.googleapis.com/mediapipe-models/pose_land
   heavy:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task'};
 // índices de MediaPipe Pose (izquierda / derecha del ciclista) → puntos del modelo de bici
 const MP_IDX={cabeza:[7,8],hombro:[11,12],codo:[13,14],mano:[15,16],troc:[23,24],rodilla:[25,26],tobillo:[27,28],talon:[29,30],puntera:[31,32]};
-BIKE_SETS.mp=['troc','hombro','cabeza','codo','mano','rodilla','tobillo','talon','puntera'];
-const TRK_VARS=[['rodilla','Rodilla (flexión)','Knee (flexion)'],['cadera2','Cadera (hombro–cadera–rodilla)','Hip (shoulder–hip–knee)'],['tobillo','Tobillo','Ankle'],['pie','Pie','Foot'],['tronco','Tronco','Trunk'],['codo','Codo','Elbow'],['hombro','Hombro','Shoulder']];
+BIKE_SETS.mp=['troc','hombro','cabeza','codo','mano','rodilla','tobillo','talon','puntera','l5'];   // l5 solo con marcador (MediaPipe no lo da)
+const TRK_VARS=[['rodilla','Rodilla (flexión)','Knee (flexion)'],['cadera2','Cadera (hombro–cadera–rodilla)','Hip (shoulder–hip–knee)'],['cadera','Cadera (L5–trocánter–rodilla)','Hip (L5–trochanter–knee)'],['lumbar','Lumbar (L5)','Lumbar (L5)'],['tobillo','Tobillo','Ankle'],['pie','Pie','Foot'],['tronco','Tronco','Trunk'],['codo','Codo','Elbow'],['hombro','Hombro','Shoulder']];
 
 function trkLang(){
   const R=$('#v-track');if(!R)return;const en=LANG==='en';
@@ -3080,11 +3080,15 @@ function trkSummary(){
   const kmax=[];if(R.ext.length>1)for(let c=0;c+1<R.ext.length;c++){let mx=null;for(let i=R.ext[c];i<=R.ext[c+1];i++)if(S.rodilla[i]!=null)mx=Math.max(mx??-1e9,S.rodilla[i]);kmax.push(mx);}
   const row=(lab,o,extra)=>o?`<tr><td>${esc(lab)}</td><td><b>${f1(o.m)}°</b> ± ${f1(o.sd)}</td><td>${extra||''}</td><td>n = ${o.n}</td></tr>`:'';
   const ke=trkMS(at(S.rodilla,R.ext));
+  const hmin=[];if(R.ext.length>1&&S.cadera)for(let c=0;c+1<R.ext.length;c++){let mn=null;for(let i=R.ext[c];i<=R.ext[c+1];i++)if(S.cadera[i]!=null)mn=Math.min(mn??1e9,S.cadera[i]);if(mn!=null)hmin.push(mn);}
   box.innerHTML=`<table class="r-t trk-t"><thead><tr><th>${esc(W('Variable','Variable'))}</th><th>${esc(W('Media ± DE','Mean ± SD'))}</th><th></th><th>${esc(W('Ciclos','Cycles'))}</th></tr></thead><tbody>
     ${row(W('Rodilla en máx. extensión (flexión)','Knee at max extension (flexion)'),ke,ke?W(`extensión ${f1(180-ke.m)}°`,`extension ${f1(180-ke.m)}°`):'')}
     ${row(W('Rodilla flexión máxima','Knee max flexion'),trkMS(kmax))}
     ${row(W('Tobillo en máx. extensión de rodilla','Ankle at max knee extension'),trkMS(at(S.tobillo,R.ext)))}
     ${row(W('Cadera (hombro–cadera–rodilla) en máx. extensión','Hip (shoulder–hip–knee) at max extension'),trkMS(at(S.cadera2,R.ext)))}
+    ${row(W('Cadera (L5–trocánter–rodilla) en máx. extensión','Hip (L5–trochanter–knee) at max extension'),trkMS(at(S.cadera,R.ext)))}
+    ${row(W('Cadera (L5–trocánter–rodilla) mínima','Hip (L5–trochanter–knee) minimum'),trkMS(hmin))}
+    ${row(W('Lumbar (media)','Lumbar (mean)'),trkMS(S.lumbar))}
     ${row(W('Tronco (media)','Trunk (mean)'),trkMS(S.tronco))}
     ${row(W('Codo (media)','Elbow (mean)'),trkMS(S.codo))}
   </tbody></table><p class="note" style="margin:4px 0">${esc(W(`Lado analizado: ${R.useSide==='L'?'izquierdo':'derecho'} · cadencia ≈ ${per?Math.round(60/per):'–'} rpm · ${R.ext.length} máx. extensiones detectadas.`,`Side analysed: ${R.useSide==='L'?'left':'right'} · cadence ≈ ${per?Math.round(60/per):'–'} rpm · ${R.ext.length} max extensions detected.`))}</p>`;
@@ -3111,7 +3115,7 @@ function trkOverlay(){
   if(!TRK.res||!$('#trk-showov').checked||!TRK.W)return;const f=TRK.res.frames[trkFrame()];const P=trkPts(f,TRK.res.useSide);if(!P)return;
   // el vídeo se muestra con object-fit: contain
   const s=Math.min(cv.width/TRK.W,cv.height/TRK.H),ox=(cv.width-TRK.W*s)/2,oy=(cv.height-TRK.H*s)/2,Q=p=>[ox+p[0]*s,oy+p[1]*s];
-  const segs=[['mano','codo','#a855f7'],['codo','hombro','#a855f7'],['hombro','cabeza','#ef4444'],['hombro','troc','#f97316'],['troc','rodilla','#ec4899'],['rodilla','tobillo','#eab308'],['tobillo','talon','#22c55e'],['talon','puntera','#22c55e'],['tobillo','puntera','#22c55e']];
+  const segs=[['mano','codo','#a855f7'],['codo','hombro','#a855f7'],['hombro','cabeza','#ef4444'],...(P.l5?[['hombro','l5','#f97316'],['l5','troc','#f97316']]:[['hombro','troc','#f97316']]),['troc','rodilla','#ec4899'],['rodilla','tobillo','#eab308'],['tobillo','talon','#22c55e'],['talon','puntera','#22c55e'],['tobillo','puntera','#22c55e']];
   g.lineWidth=3*dpr;g.lineCap='round';segs.forEach(([a,b,col])=>{if(P[a]&&P[b]){const A=Q(P[a]),B=Q(P[b]);g.strokeStyle=col;g.beginPath();g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1]);g.stroke();}});
   g.fillStyle='#fff';g.strokeStyle='#111';g.lineWidth=1.5*dpr;Object.values(P).forEach(p=>{const q=Q(p);g.beginPath();g.arc(q[0],q[1],4*dpr,0,7);g.fill();g.stroke();});
   const kv=TRK.res.S&&TRK.res.S.rodilla[trkFrame()];if(kv!=null&&P.rodilla){const q=Q(P.rodilla);g.font=`600 ${13*dpr}px Roboto, Arial`;const t=fmt(kv,1)+'°';const tw=g.measureText(t).width;
@@ -3142,7 +3146,7 @@ function trkDownload(){if(!TRK.blob)return;const a=document.createElement('a');a
    entorno) cerca de donde se predice que estará. Si en un punto no hay contraste (p. ej. zapatilla blanca) se sigue la textura de la zona.
    Los puntos sin marcar se toman de MediaPipe si se ha pasado antes. */
 const MK_KEYS=[['hombro','Hombro (acromion)','Shoulder (acromion)'],['codo','Codo (epicóndilo)','Elbow (epicondyle)'],['mano','Muñeca (estiloides)','Wrist (styloid)'],
-  ['troc','Trocánter','Greater trochanter'],['rodilla','Rodilla (epicóndilo femoral)','Knee (femoral epicondyle)'],['tobillo','Tobillo (maléolo)','Ankle (malleolus)'],
+  ['troc','Trocánter','Greater trochanter'],['l5','Lumbar (L5)','Lumbar (L5)'],['rodilla','Rodilla (epicóndilo femoral)','Knee (femoral epicondyle)'],['tobillo','Tobillo (maléolo)','Ankle (malleolus)'],
   ['talon','Talón','Heel'],['puntera','5.º metatarsiano','5th metatarsal']];
 const mkLab=k=>{const r=MK_KEYS.find(x=>x[0]===k);return r?W(r[1],r[2]):k;};
 const mkMsg=(t,bad)=>{const e=$('#trk-mk-msg');if(e){e.textContent=t||'';e.style.color=bad?'#c0392b':'';}};
@@ -3156,10 +3160,10 @@ function mkTop(g,w,h,b){   // brillo menos la media local (caja de 2b+1): las pe
   const t=new Float32Array(w*h);for(let y=0;y<h;y++){const ya=Math.max(0,y-b),yb=Math.min(h,y+b+1);for(let x=0;x<w;x++){const xa=Math.max(0,x-b),xb=Math.min(w,x+b+1);
     const s=I[yb*(w+1)+xb]-I[ya*(w+1)+xb]-I[yb*(w+1)+xa]+I[ya*(w+1)+xa];t[y*w+x]=g[y*w+x]-s/((yb-ya)*(xb-xa));}}return t;}
 function mkROI(p,m){const x0=Math.max(0,Math.floor(p[0]-m)),y0=Math.max(0,Math.floor(p[1]-m)),x1=Math.min(TRK.W,Math.ceil(p[0]+m+1)),y1=Math.min(TRK.H,Math.ceil(p[1]+m+1));return [x0,y0,x1-x0,y1-y0];}
-function mkPeak(g,p,pol,R,sig,cn){   // cn = {c:[x,y],L,tol}: la distancia al punto anterior de la cadena debe parecerse a la del fotograma marcado   // pico más fuerte cerca de p (con preferencia por la predicción) y su centroide subpíxel
+function mkPeak(g,p,pol,R,sig,cn){   // cn = {c:[x,y],L,tl}: la distancia al punto anterior de la cadena debe parecerse a la del fotograma marcado   // pico más fuerte cerca de p (con preferencia por la predicción) y su centroide subpíxel
   const {b,c}=mkScale(),[x0,y0,w,h]=mkROI(p,R+b+c+1);if(w<5||h<5)return null;
   const th=mkTop(mkGray(g,x0,y0,w,h),w,h,b);let best=-1e9,bx=0,by=0;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x0+x-p[0],dy=y0+y-p[1],d2=dx*dx+dy*dy;if(d2>R*R||(cn&&Math.abs(Math.hypot(x0+x-cn.c[0],y0+y-cn.c[1])-cn.L)>cn.L*cn.tol))continue;const v=th[y*w+x]*(pol||1);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x0+x-p[0],dy=y0+y-p[1],d2=dx*dx+dy*dy;if(d2>R*R||(cn&&Math.abs(Math.hypot(x0+x-cn.c[0],y0+y-cn.c[1])-cn.L)>cn.tl))continue;const v=th[y*w+x]*(pol||1);
     const sc=pol?v*Math.exp(-d2/(2*sig*sig)):Math.abs(th[y*w+x])*Math.exp(-d2/(2*sig*sig));if(sc>best){best=sc;bx=x;by=y;}}
   const pl=pol||(th[by*w+bx]>=0?1:-1),pk=th[by*w+bx]*pl;let sx=0,sy=0,sw=0;
   for(let y=Math.max(0,by-c);y<=Math.min(h-1,by+c);y++)for(let x=Math.max(0,bx-c);x<=Math.min(w-1,bx+c);x++){const v=th[y*w+x]*pl-pk/2;if(v>0){sx+=v*(x0+x);sy+=v*(y0+y);sw+=v;}}
@@ -3171,7 +3175,7 @@ function mkNCC(g,p,tpl,hp,R,cn){   // seguimiento por textura (correlación norm
   const {s}=mkScale(),r=Math.ceil(R/s),n=2*hp+1,m=r+hp,N=2*m+1,big=mkPatch(g,p,m,s);
   let tm=0;for(const v of tpl)tm+=v;tm/=tpl.length;let ts=0;for(const v of tpl)ts+=(v-tm)**2;ts=Math.sqrt(ts)||1;
   let best=-2,bi=0,bj=0;const sc=new Float32Array((2*r+1)*(2*r+1));
-  for(let oy=-r;oy<=r;oy++)for(let ox=-r;ox<=r;ox++){if(cn&&Math.abs(Math.hypot(p[0]+ox*s-cn.c[0],p[1]+oy*s-cn.c[1])-cn.L)>cn.L*cn.tol){sc[(oy+r)*(2*r+1)+ox+r]=-2;continue;}let sm=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sm+=big[(j+oy+r)*N+i+ox+r];const mm=sm/(n*n);
+  for(let oy=-r;oy<=r;oy++)for(let ox=-r;ox<=r;ox++){if(cn&&Math.abs(Math.hypot(p[0]+ox*s-cn.c[0],p[1]+oy*s-cn.c[1])-cn.L)>cn.tl){sc[(oy+r)*(2*r+1)+ox+r]=-2;continue;}let sm=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sm+=big[(j+oy+r)*N+i+ox+r];const mm=sm/(n*n);
     let num=0,den=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=big[(j+oy+r)*N+i+ox+r]-mm;num+=a*(tpl[j*n+i]-tm);den+=a*a;}
     const v=num/((Math.sqrt(den)||1)*ts)*Math.exp(-(ox*ox+oy*oy)/(2*(r*.7)**2)*.15);sc[(oy+r)*(2*r+1)+ox+r]=v;if(v>best){best=v;bi=ox;bj=oy;}}
   const at=(x,y)=>Math.abs(x)<=r&&Math.abs(y)<=r?sc[(y+r)*(2*r+1)+x+r]:best,par=(a,c0,b)=>{const d=a-2*c0+b;return d<0?.5*(a-b)/d:0;};
@@ -3180,7 +3184,7 @@ function mkInit(g,x,y){   // al hacer clic: busca la pegatina más cercana; si n
   const {R,c,s}=mkScale(),q=mkPeak(g,[x,y],0,Math.max(4,Math.round(R*.6)),c*3);
   if(q&&q.peak>=50)return {x:q.x,y:q.y,mode:'peak',pol:q.pol,pk:q.peak};
   const hp=7;return {x,y,mode:'tex',tpl:mkPatch(g,[x,y],hp,s),hp};}
-const MK_PARENT={codo:'hombro',mano:'codo',rodilla:'troc',tobillo:'rodilla',talon:'tobillo',puntera:'tobillo'};
+const MK_PARENT={l5:'troc',codo:'hombro',mano:'codo',rodilla:'troc',tobillo:'rodilla',talon:'tobillo',puntera:'tobillo'};
 function mkStep(g,st,mk,cn){   // un fotograma: actualiza st={p,v}; devuelve [x,y,ok]
   const {R}=mkScale(),pr=[st.p[0]+st.v[0],st.p[1]+st.v[1]];let q=null,ok=false;
   if(mk.mode==='peak'){q=mkPeak(g,pr,mk.pol,R,R*.6,cn);ok=!!q&&q.peak>=Math.max(10,mk.pk*.4);}
@@ -3218,7 +3222,7 @@ async function mkTrack(keys,k0,fix){   // sigue los puntos desde k0 (hacia delan
         const cur={};Object.keys(M.pos).forEach(key=>{if(!keys.includes(key)&&M.ok[key][k])cur[key]=[M.pos[key][2*k],M.pos[key][2*k+1]];});
         keys.forEach(key=>{const pa=MK_PARENT[key],m=M.pts[key];let cn=null;
           if(pa&&cur[pa]&&M.pts[pa]&&m.L0==null){const P0=[M.pos[pa][2*m.k],M.pos[pa][2*m.k+1]];if(isFinite(P0[0]))m.L0=Math.hypot(m.x-P0[0],m.y-P0[1]);}
-          if(pa&&cur[pa]&&m.L0>0)cn={c:cur[pa],L:m.L0,tol:.15};
+          if(pa&&cur[pa]&&m.L0>0)cn={c:cur[pa],L:m.L0,tl:Math.max(m.L0*.15,mkScale().R*.6)};   // margen: 15 % del segmento (mín. medio radio de búsqueda en segmentos cortos)
           const r=mkStep(g,st[key],m,cn);if(r[2])cur[key]=[r[0],r[1]];M.pos[key][2*k]=r[0];M.pos[key][2*k+1]=r[1];M.ok[key][k]=r[2];});
         if(k%5===0){trkProg(W(`Siguiendo marcadores… ${k+1}/${n}`,`Tracking markers… ${k+1}/${n}`));await new Promise(r=>setTimeout(r,0));}}}}
   finally{['#trk-mk-run','#trk-mk-start','#trk-run'].forEach(s=>$(s).disabled=!TRK.blob);$('#trk-stop').style.display='none';}
@@ -3237,8 +3241,8 @@ function mkBuild(){   // une marcadores y (si lo hay) MediaPipe en el mismo form
   Object.keys(M.pos).forEach(key=>{const ok=M.ok[key],u=new Uint8Array(n);   // huecos cortos: la estimación vale; largos: MediaPipe o nada
     for(let k=0;k<n;){if(ok[k]){u[k]=1;k++;continue;}let e=k;while(e<n&&!ok[e])e++;if(e-k<=GAP&&k>0&&e<n)for(let j=k;j<e;j++)u[j]=1;k=e;}use[key]=u;});
   for(let k=0;k<n;k++){const f={};let any=false;
-    Object.keys(MP_IDX).forEach(key=>{let p=null;const A=M.pos[key];
-      if(A&&use[key][k]&&isFinite(A[2*k]))p=[A[2*k]/TRK.W,A[2*k+1]/TRK.H,M.ok[key][k]?1:.5];else if(mp&&mp[k])p=mp[k][key+ms];
+    Object.keys(MP_IDX).concat(['l5']).forEach(key=>{let p=null;const A=M.pos[key];
+      if(A&&use[key][k]&&isFinite(A[2*k]))p=[A[2*k]/TRK.W,A[2*k+1]/TRK.H,M.ok[key][k]?1:.5];else if(mp&&mp[k]&&mp[k][key+ms])p=mp[k][key+ms];
       if(p){f[key+'L']=p;f[key+'R']=p;any=true;}});
     frames[k]=any?f:null;}
   TRK.res={model:'markers'+(mp?'+mp':''),side:'L',frames,mk:true};trkAnalyse();
