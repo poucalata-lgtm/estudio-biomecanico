@@ -133,6 +133,22 @@ table.ft tr.off td:not(:first-child) *{pointer-events:none}
 .note.bad{color:var(--bad)}
 #rev-slider,#fv-slider{width:100%;margin:8px 0 0}
 #rev-slots{justify-content:flex-end}
+#v-track .trk h3{margin:18px 0 8px}
+.trk-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.trk-row select,.trk-row input[type=text]{height:34px;border:1px solid var(--line);border-radius:7px;padding:0 8px;background:#fff}
+.trk-sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+.trk-stage{position:relative;background:#111;border-radius:10px;overflow:hidden;aspect-ratio:16/9;max-height:62vh;margin:10px auto 6px;width:100%}
+.trk-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#111}
+.trk-stage canvas{position:absolute;left:0;top:0;pointer-events:none}
+.trk-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa4b2;font-size:15px}
+#trk-pos{width:100%}
+#trk-speed{width:150px;accent-color:#1e9e4a}
+.trk-pill{font-variant-numeric:tabular-nums;font-size:12px;background:#eef1f4;border-radius:5px;padding:2px 6px;white-space:nowrap}
+#trk-play{background:#1e9e4a;border-color:#1e9e4a;color:#fff;min-width:122px;font-weight:600}
+#trk-res-box{position:relative}
+#trk-chart{width:100%;height:170px;display:block;cursor:crosshair;border:1px solid var(--line);border-radius:8px;background:#fff}
+.trk-cur{position:absolute;width:2px;background:#e5484d;pointer-events:none}
+.trk-t{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}.trk-t td,.trk-t th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
 #rev-play{background:#1e9e4a;border-color:#1e9e4a;color:#fff;min-width:122px;font-weight:600}
 #rev-play.on{background:#fff;color:#1e9e4a}
 .rev-spd{display:flex;align-items:center;gap:6px;font-size:13px}
@@ -247,6 +263,7 @@ body.pdfcap .repwrap{display:block;padding:0}
   <div class="tabs" id="modes" title="Tipo de ficha e informe para este estudio">
     <button data-m="full" class="on">Completa</button>
     <button data-m="simple">Simplificada</button>
+    <button data-m="track" title="Banco de pruebas: vídeo, Drive y seguimiento automático">Tracking</button>
   </div>
   <span class="caseid" id="caseid"></span>
   <button class="btn sm gd-off" id="drive-badge" style="display:none"></button>
@@ -317,6 +334,71 @@ body.pdfcap .repwrap{display:block;padding:0}
       <p class="note" style="margin:8px 0 0">Los casos completos (con datos personales e imágenes) se guardan solo en este navegador. Haz copias de seguridad periódicas: si borras los datos del navegador, se pierden.</p>
     </div>
     <div class="tw"><table class="list" id="list"></table></div>
+  </div>
+</div>
+
+<!-- ================= TRACKING (banco de pruebas) ================= -->
+<div class="view" id="v-track" data-notr>
+  <div class="panel trk">
+    <h2 class="cond" data-es="Tracking · banco de pruebas" data-en="Tracking · test bench"></h2>
+    <p class="note" data-es="Zona de pruebas: no cambia la ficha ni el informe. Graba o abre un vídeo de este estudio, guárdalo en Drive y prueba el seguimiento automático de articulaciones (MediaPipe, sin marcadores). El vídeo se analiza en tu ordenador: no se envía a ningún servidor." data-en="Test area: it does not change the form or the report. Record or open a video of this study, save it to Drive and try automatic joint tracking (MediaPipe, markerless). The video is analysed on your computer: it is not sent to any server."></p>
+
+    <h3 data-es="1 · Vídeo" data-en="1 · Video"></h3>
+    <div class="trk-row">
+      <label class="btn"><span data-es="📎 Abrir vídeo" data-en="📎 Open video"></span><input type="file" id="trk-file" accept="video/*" hidden></label>
+      <span class="trk-sep"></span>
+      <select id="trk-dev" data-tes="Cámara" data-ten="Camera"></select>
+      <select id="trk-res"><option value="1080|100">1080p · 100 fps</option><option value="1080|60">1080p · 60 fps</option><option value="1080|30">1080p · 30 fps</option><option value="720|120">720p · 120 fps</option><option value="720|60">720p · 60 fps</option></select>
+      <select id="trk-dur"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select>
+      <button class="btn" id="trk-cam" data-es="📷 Encender cámara" data-en="📷 Camera on"></button>
+      <button class="btn pri" id="trk-rec" disabled data-es="● Grabar" data-en="● Record"></button>
+    </div>
+    <div class="trk-row">
+      <input type="text" id="trk-label" data-pes="Etiqueta (p. ej. 180 inicial)" data-pen="Label (e.g. 180 initial)" style="width:230px">
+      <button class="btn" id="trk-save" disabled data-es="☁ Guardar en Drive" data-en="☁ Save to Drive"></button>
+      <button class="btn" id="trk-dl" disabled data-es="⬇ Descargar vídeo" data-en="⬇ Download video"></button>
+      <span class="note" id="trk-msg"></span>
+    </div>
+    <div id="trk-list"></div>
+
+    <div class="trk-stage" id="trk-stage"><video id="trk-video" playsinline muted></video><canvas id="trk-ov"></canvas><div class="trk-empty" id="trk-empty" data-es="Abre o graba un vídeo" data-en="Open or record a video"></div></div>
+    <input type="range" id="trk-pos" min="0" max="0" step="1" value="0" disabled>
+    <div class="trk-row">
+      <button class="btn" id="trk-prev" disabled>◀</button>
+      <button class="btn" id="trk-play" disabled></button>
+      <button class="btn" id="trk-next" disabled>▶</button>
+      <label class="rev-spd"><span data-es="Velocidad" data-en="Speed"></span> <input type="range" id="trk-speed" min="10" max="100" step="5" value="50"></label>
+      <span id="trk-speed-v" class="trk-pill"></span>
+      <span id="trk-time" class="note" style="margin:0"></span>
+    </div>
+
+    <h3 data-es="2 · Seguimiento automático (MediaPipe)" data-en="2 · Automatic tracking (MediaPipe)"></h3>
+    <div class="trk-row">
+      <select id="trk-model"><option value="lite" data-es="Modelo rápido" data-en="Fast model"></option><option value="full" data-es="Modelo normal" data-en="Normal model"></option><option value="heavy" data-es="Modelo preciso (más lento)" data-en="Accurate model (slower)"></option></select>
+      <select id="trk-side"><option value="auto" data-es="Lado: automático" data-en="Side: automatic"></option><option value="L" data-es="Lado izquierdo" data-en="Left side"></option><option value="R" data-es="Lado derecho" data-en="Right side"></option></select>
+      <button class="btn pri" id="trk-run" disabled data-es="🤖 Detectar articulaciones" data-en="🤖 Detect joints"></button>
+      <button class="btn" id="trk-stop" style="display:none" data-es="Parar" data-en="Stop"></button>
+      <span class="note" id="trk-prog" style="margin:0"></span>
+    </div>
+    <div id="trk-res-box" style="display:none">
+      <div class="trk-row">
+        <select id="trk-var"></select>
+        <label><input type="checkbox" id="trk-showov" checked> <span data-es="Mostrar esqueleto" data-en="Show skeleton"></span></label>
+      </div>
+      <canvas id="trk-chart"></canvas>
+      <div id="trk-sum"></div>
+      <div class="trk-row">
+        <button class="btn" id="trk-goext" data-es="⇥ Siguiente máx. extensión de rodilla" data-en="⇥ Next max knee extension"></button>
+        <button class="btn" id="trk-go90" data-es="⇥ Siguiente pie adelantado (≈ biela a 90°)" data-en="⇥ Next foot forward (≈ crank at 90°)"></button>
+      </div>
+      <div class="trk-row">
+        <span data-es="Enviar este fotograma a" data-en="Send this frame to"></span>
+        <select id="trk-slot"></select>
+        <button class="btn pri" id="trk-send" data-es="Enviar al estudio (con tren inferior automático)" data-en="Send to the study (with automatic lower body)"></button>
+        <button class="btn" id="trk-csv" data-es="⬇ CSV de ángulos" data-en="⬇ Angles CSV"></button>
+      </div>
+      <p class="note" data-es="Los puntos de MediaPipe son aproximados: la cadera no es exactamente tu trocánter y la «puntera» es la punta del pie, no el 5.º metatarsiano. Revisa siempre los puntos en Ángulos. Con 2D la rodilla suele salir unos 2° más flexionada que en 3D." data-en="MediaPipe points are approximate: the hip is not exactly your trochanter and the 'toe' is the tip of the foot, not the 5th metatarsal. Always check the points in Angles. In 2D the knee usually looks about 2° more flexed than in 3D."></p>
+    </div>
   </div>
 </div>
 
@@ -532,6 +614,7 @@ function setLang(l){
   try{if($('#v-cases').classList.contains('on')){renderList();dbState();renderDrive();renderDriveList();}}catch(e){}
   try{updateDriveBadge();}catch(e){}
   try{camPlayBtn();camSpeedLbl();camHistBtns();}catch(e){}
+  try{trkLang();}catch(e){}
   try{if($('#m-ang').classList.contains('on')){angHint();angList();angDraw();}}catch(e){}
   i18nWalk(document.body);
 }
@@ -1083,7 +1166,7 @@ function renderForm(){setTimeout(consSync,0);setTimeout(prestFill,0);
   $('#toc').innerHTML=toc.join('');
   $('#form').innerHTML=out.join('');
   if(!FORM_BOUND){$('#form').addEventListener('input',onInput);$('#form').addEventListener('change',onInput);FORM_BOUND=true;}
-  $$('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===MODE()));
+  $$('#modes button').forEach(b=>b.classList.toggle('on',$('#v-track')&&$('#v-track').classList.contains('on')?b.dataset.m==='track':b.dataset.m===MODE()));
   $$('[data-addimg]').forEach(b=>b.onclick=()=>{CUR.imgs.push({cap:'',src:'',ph:b.dataset.addimg});renderImgs();setDirty(true);});
   $$('[data-addtake]').forEach(b=>b.onclick=addMidTake);
 }
@@ -2606,9 +2689,307 @@ function bindCapture(){
 function showView(v){
   $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   $$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+  $$('#modes button').forEach(b=>b.classList.toggle('on',v==='track'?b.dataset.m==='track':b.dataset.m===MODE()));
+  if(v==='track')trkShow();else{trkPause();trkCamOff();}
   if(v==='report') renderReport(); if(v==='cases'){renderList();dbState();renderDrive();renderDriveList();}
   window.scrollTo(0,0);
 }
+
+/* ====================================================================
+   TRACKING (banco de pruebas): vídeo + Drive + MediaPipe Pose
+   ==================================================================== */
+const TRK={blob:null,url:null,name:'',fps:30,dur:0,W:0,H:0,stream:null,rec:null,fid:null,mp:null,mpModel:null,res:null,playing:false,raf:0,cancel:false,driveId:null};
+const MP_VER='1.2.3',MP_BASE=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
+const MP_MODELS={lite:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+  full:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
+  heavy:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task'};
+// índices de MediaPipe Pose (izquierda / derecha del ciclista) → puntos del modelo de bici
+const MP_IDX={cabeza:[7,8],hombro:[11,12],codo:[13,14],mano:[15,16],troc:[23,24],rodilla:[25,26],tobillo:[27,28],talon:[29,30],puntera:[31,32]};
+BIKE_SETS.mp=['troc','hombro','cabeza','codo','mano','rodilla','tobillo','talon','puntera'];
+const TRK_VARS=[['rodilla','Rodilla (flexión)','Knee (flexion)'],['cadera2','Cadera (hombro–cadera–rodilla)','Hip (shoulder–hip–knee)'],['tobillo','Tobillo','Ankle'],['pie','Pie','Foot'],['tronco','Tronco','Trunk'],['codo','Codo','Elbow'],['hombro','Hombro','Shoulder']];
+
+function trkLang(){
+  const R=$('#v-track');if(!R)return;const en=LANG==='en';
+  R.querySelectorAll('[data-es]').forEach(e=>{e.textContent=en?e.dataset.en:e.dataset.es;});
+  R.querySelectorAll('[data-pes]').forEach(e=>{e.placeholder=en?e.dataset.pen:e.dataset.pes;});
+  R.querySelectorAll('[data-tes]').forEach(e=>{e.title=en?e.dataset.ten:e.dataset.tes;});
+  trkPlayBtn();trkSpeedLbl();trkTime();
+  const sv=$('#trk-var'),cur=sv.value;sv.innerHTML=TRK_VARS.map(([k,es,e])=>`<option value="${k}">${esc(en?e:es)}</option>`).join('');if(cur)sv.value=cur;
+  if(TRK.res){trkSummary();trkChart();}
+  if(TRK.blob)trkList();
+}
+const trkMsg=(t,err)=>{const e=$('#trk-msg');e.textContent=t||'';e.style.color=err?'var(--neg,#c00)':'';};
+const trkV=()=>$('#trk-video');
+function trkEnable(on){['#trk-pos','#trk-prev','#trk-play','#trk-next','#trk-run','#trk-dl'].forEach(s=>$(s).disabled=!on);$('#trk-save').disabled=!on||!!TRK.driveId;$('#trk-empty').style.display=on?'none':'';}
+function trkPlayBtn(){const b=$('#trk-play');if(b)b.textContent=TRK.playing?W('❚❚ Pausa','❚❚ Pause'):W('▶ Reproducir','▶ Play');}
+function trkSpeed(){return Math.max(.1,Math.min(1,(+$('#trk-speed').value||50)/100));}
+function trkSpeedLbl(){const s=Math.round(trkSpeed()*100),e=$('#trk-speed-v');if(e)e.textContent=s>=100?W('100 % · velocidad real','100% · real speed'):W(`${s} % · ${100-s} % más lento`,`${s}% · ${100-s}% slower`);}
+const trkFrame=()=>Math.max(0,Math.min(Math.round(trkV().currentTime*TRK.fps),Math.max(0,Math.round(TRK.dur*TRK.fps)-1)));
+function trkTime(){const v=trkV(),e=$('#trk-time');if(!e)return;if(!TRK.blob){e.textContent='';return;}
+  e.textContent=`${W('fotograma','frame')} ${trkFrame()+1} / ${Math.max(1,Math.round(TRK.dur*TRK.fps))} · ${v.currentTime.toLocaleString(LOC(),{minimumFractionDigits:3,maximumFractionDigits:3})} s · ${Math.round(TRK.fps)} fps`;
+  $('#trk-pos').value=trkFrame();}
+
+/* ---------- cargar un vídeo ---------- */
+async function trkLoad(blob,name,fps,driveId){
+  trkCamOff();trkPause();
+  if(TRK.url)URL.revokeObjectURL(TRK.url);
+  TRK.blob=blob;TRK.name=name||'video.webm';TRK.url=URL.createObjectURL(blob);TRK.res=null;TRK.driveId=driveId||null;$('#trk-res-box').style.display='none';
+  const v=trkV();v.srcObject=null;v.muted=true;v.src=TRK.url;
+  try{await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error(W('formato no compatible','unsupported format')));});}
+  catch(e){trkMsg(W('No se pudo abrir el vídeo: ','Could not open the video: ')+e.message,1);trkEnable(false);return;}
+  if(!isFinite(v.duration)){   // los .webm grabados en el navegador no traen duración: se fuerza buscando al final
+    await new Promise(res=>{const h=()=>{if(isFinite(v.duration)){v.removeEventListener('durationchange',h);res();}};v.addEventListener('durationchange',h);v.currentTime=1e7;setTimeout(res,3000);});}
+  TRK.dur=isFinite(v.duration)?v.duration:0;TRK.W=v.videoWidth;TRK.H=v.videoHeight;
+  TRK.fps=fps||await trkMeasureFps()||30;
+  await trkSeek(0);
+  const n=Math.max(1,Math.round(TRK.dur*TRK.fps));$('#trk-pos').max=n-1;
+  trkEnable(true);trkOverlay();trkTime();
+  trkMsg(`${TRK.W}×${TRK.H} · ${fmt(TRK.dur,2)} s · ${Math.round(TRK.fps)} fps${driveId?W(' · guardado en Drive',' · saved in Drive'):''}`);
+}
+async function trkMeasureFps(){   // mide los fps reales reproduciendo un instante (requestVideoFrameCallback)
+  const v=trkV();if(!v.requestVideoFrameCallback)return 0;
+  return new Promise(res=>{const ts=[];let done=false;const end=()=>{if(done)return;done=true;v.pause();
+      const d=[];for(let i=1;i<ts.length;i++){const x=ts[i]-ts[i-1];if(x>0)d.push(x);}d.sort((a,b)=>a-b);
+      const m=d.length?d[Math.floor(d.length/2)]:0;res(m>0?Math.min(240,Math.max(10,1/m)):0);};
+    const cb=(now,md)=>{ts.push(md.mediaTime);if(ts.length>=25)end();else v.requestVideoFrameCallback(cb);};
+    v.currentTime=0;v.playbackRate=.5;v.requestVideoFrameCallback(cb);v.play().catch(()=>end());setTimeout(end,2500);});
+}
+function trkSeek(t){const v=trkV();return new Promise(res=>{const T=Math.max(0,Math.min(t,Math.max(0,TRK.dur-1e-3)));
+  if(Math.abs(v.currentTime-T)<1e-4){res();return;}const h=()=>{v.removeEventListener('seeked',h);res();};v.addEventListener('seeked',h);v.currentTime=T;setTimeout(res,1500);});}
+async function trkGo(k){trkPause();const n=Math.max(1,Math.round(TRK.dur*TRK.fps));k=Math.max(0,Math.min(n-1,k));await trkSeek((k+.5)/TRK.fps);trkOverlay();trkTime();trkChart();}
+
+/* ---------- reproducción a velocidad elegida ---------- */
+function trkPause(){const v=trkV();if(v&&!v.paused)v.pause();TRK.playing=false;cancelAnimationFrame(TRK.raf);trkPlayBtn();}
+function trkPlay(){const v=trkV();if(!TRK.blob)return;if(TRK.playing)return trkPause();
+  if(v.currentTime>=TRK.dur-1/TRK.fps)v.currentTime=0;v.loop=true;v.playbackRate=trkSpeed();v.play().catch(()=>{});TRK.playing=true;trkPlayBtn();
+  const tick=()=>{if(!TRK.playing)return;trkOverlay();trkTime();trkChartCursor();TRK.raf=requestAnimationFrame(tick);};tick();}
+
+/* ---------- cámara y grabación (vídeo completo, sin recorte) ---------- */
+async function trkDevices(){try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');const s=$('#trk-dev'),cur=s.value||LS.get('trk_dev')||'';
+  s.innerHTML=ds.map((d,k)=>`<option value="${esc(d.deviceId)}">${esc(d.label||(W('Cámara ','Camera ')+(k+1)))}</option>`).join('');if(cur&&ds.some(d=>d.deviceId===cur))s.value=cur;}catch(e){}}
+function trkCamOff(){if(TRK.stream){TRK.stream.getTracks().forEach(t=>t.stop());TRK.stream=null;}$('#trk-rec').disabled=true;const v=trkV();if(v&&v.srcObject){v.srcObject=null;}}
+async function trkCamOn(){
+  trkPause();trkCamOff();trkEnable(false);TRK.res=null;$('#trk-res-box').style.display='none';const [h,f]=$('#trk-res').value.split('|').map(Number),dev=$('#trk-dev').value;
+  LS.set('trk_res',$('#trk-res').value);if(dev)LS.set('trk_dev',dev);
+  try{TRK.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:dev?{exact:dev}:undefined,height:{ideal:h},width:{ideal:Math.round(h*16/9)},frameRate:{ideal:f}}});}
+  catch(e){trkMsg(W('No se pudo abrir la cámara: ','Could not open the camera: ')+e.message,1);return;}
+  await trkDevices();const s=TRK.stream.getVideoTracks()[0].getSettings();
+  const v=trkV();v.removeAttribute('src');v.srcObject=TRK.stream;v.muted=true;await v.play().catch(()=>{});
+  $('#trk-empty').style.display='none';$('#trk-rec').disabled=false;
+  trkMsg(`${s.width}×${s.height} · ${Math.round(s.frameRate||0)} fps`+((s.frameRate||0)<f-1?W(` — la cámara no da ${f} fps en este modo`,` — the camera does not give ${f} fps in this mode`):''),(s.frameRate||0)<f-1);
+}
+function trkRecord(){
+  if(!TRK.stream)return;const types=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'];const mime=types.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+  const s=TRK.stream.getVideoTracks()[0].getSettings(),fps=s.frameRate||30,dur=+$('#trk-dur').value||5;LS.set('trk_dur',String(dur));
+  const ch=[];let rec;try{rec=new MediaRecorder(TRK.stream,mime?{mimeType:mime,videoBitsPerSecond:12e6}:{});}catch(e){return trkMsg(e.message,1);}
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data);};
+  rec.onstop=async()=>{const type=(mime||'video/webm').split(';')[0],blob=new Blob(ch,{type});const ext=type.includes('mp4')?'mp4':'webm';
+    await trkLoad(blob,trkFileName(ext),fps,null);trkMsg(W('Grabado. Ponle etiqueta y guárdalo en Drive si quieres conservarlo.','Recorded. Label it and save it to Drive to keep it.'));};
+  rec.start(250);$('#trk-rec').disabled=true;let left=dur;trkMsg(W(`Grabando… ${left} s`,`Recording… ${left} s`));
+  const iv=setInterval(()=>{left--;if(left>0)trkMsg(W(`Grabando… ${left} s`,`Recording… ${left} s`));else{clearInterval(iv);try{rec.stop();}catch(e){}}},1000);
+}
+function trkFileName(ext){const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const lab=($('#trk-label').value||'').trim().replace(/[^\p{L}\p{N} _-]+/gu,'').replace(/\s+/g,'_').slice(0,40);
+  return `${(CUR&&(bioCode(CUR.v)||CUR.id))||'estudio'}${lab?'_'+lab:''}_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext||'webm'}`;}
+
+/* ---------- Drive: subcarpeta «Vídeos» de la carpeta compartida ---------- */
+async function trkFolder(){
+  if(TRK.fid&&TRK.fidRoot===GD.root)return TRK.fid;
+  let f=(await GD.list(`'${GD.root}' in parents and name='Vídeos' and mimeType='${MIME_DIR}' and trashed=false`,'files(id,name)'))[0];
+  if(!f)f=await GD.api('files?fields=id,name&supportsAllDrives=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Vídeos',mimeType:MIME_DIR,parents:[GD.root]})});
+  TRK.fidRoot=GD.root;return TRK.fid=f.id;
+}
+async function trkUpload(meta,blob){   // subida reanudable (vídeos de varios MB); si no hay Location, multipart
+  const type=blob.type||'application/octet-stream';
+  const r=await GD.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name',
+    {method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':type,'X-Upload-Content-Length':String(blob.size)},body:JSON.stringify(meta)},true);
+  const loc=r.headers.get('Location')||r.headers.get('location');
+  if(!loc)return GD.upload(meta,blob);
+  const p=await fetch(loc,{method:'PUT',headers:{'Content-Type':type},body:blob});
+  if(!p.ok)throw new Error('Error '+p.status);return p.json();
+}
+async function trkSave(){
+  if(!TRK.blob)return;if(!GD.ok||!GD.root)return trkMsg(W('Conecta primero la carpeta de Drive (botón «Conectar Drive»).','Connect the Drive folder first ("Connect Drive" button).'),1);
+  if(!CUR||!CUR.id)return;
+  const ext=(TRK.blob.type||'').includes('mp4')?'mp4':(TRK.name.split('.').pop()||'webm');
+  const name=TRK.driveId?TRK.name:(TRK.name.startsWith((bioCode(CUR.v)||CUR.id))?TRK.name.replace(/\.[^.]+$/,'.'+ext):trkFileName(ext));
+  const label=($('#trk-label').value||'').trim().slice(0,60);
+  $('#trk-save').disabled=true;trkMsg(W('Subiendo a Drive…','Uploading to Drive…'));
+  try{const fid=await trkFolder();
+    const f=await trkUpload({name,parents:[fid],mimeType:TRK.blob.type||'video/webm',appProperties:{caseId:CUR.id,kind:'video',label,fps:String(Math.round(TRK.fps))}},TRK.blob);
+    TRK.driveId=f.id;TRK.name=name;
+    if(TRK.res)await trkSaveRes();
+    trkMsg(W(`Guardado en Drive › Vídeos › ${name}`,`Saved in Drive › Videos › ${name}`));trkList();}
+  catch(e){$('#trk-save').disabled=false;trkMsg(W('No se pudo subir: ','Upload failed: ')+e.message,1);}
+}
+async function trkSaveRes(){   // resultados del seguimiento junto al vídeo (para reprocesar o comparar)
+  if(!TRK.res||!TRK.driveId||!GD.ok)return;const fid=await trkFolder();const base=TRK.name.replace(/\.[^.]+$/,'');
+  const data={version:1,video:TRK.name,videoId:TRK.driveId,fps:TRK.fps,W:TRK.W,H:TRK.H,model:TRK.res.model,side:TRK.res.side,mediapipe:MP_VER,
+    frames:TRK.res.frames.map(f=>f?Object.fromEntries(Object.entries(f).map(([k,p])=>[k,[+p[0].toFixed(5),+p[1].toFixed(5),+p[2].toFixed(3)]])):null)};
+  const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+  const ex=(await GD.list(`'${fid}' in parents and name='${GD.esc(base+'_tracking.json')}' and trashed=false`,'files(id)'))[0];
+  await GD.upload(ex?{name:base+'_tracking.json'}:{name:base+'_tracking.json',parents:[fid],appProperties:{caseId:CUR.id,kind:'tracking',videoId:TRK.driveId}},blob,ex&&ex.id);
+}
+async function trkList(){
+  const box=$('#trk-list');if(!box)return;
+  if(!GD.ok||!GD.root||!CUR){box.innerHTML=`<p class="note" style="margin:6px 0">${esc(W('Con la carpeta de Drive conectada verás aquí los vídeos guardados de este estudio.','With the Drive folder connected you will see this study\'s saved videos here.'))}</p>`;return;}
+  try{const fid=await trkFolder();
+    const fs=await GD.list(`'${fid}' in parents and trashed=false and appProperties has { key='caseId' and value='${GD.esc(CUR.id)}' } and appProperties has { key='kind' and value='video' }`,'files(id,name,size,modifiedTime,mimeType,appProperties)');
+    box.innerHTML=fs.length?`<table class="trk-t"><tbody>${fs.sort((a,b)=>a.modifiedTime<b.modifiedTime?1:-1).map(f=>`<tr><td>${esc(f.name)}</td><td>${esc((f.appProperties&&f.appProperties.label)||'')}</td><td>${f.size?fmt(f.size/1048576,1)+' MB':''}</td><td><button class="btn sm" data-trkopen="${esc(f.id)}">${esc(W('Abrir','Open'))}</button></td></tr>`).join('')}</tbody></table>`
+      :`<p class="note" style="margin:6px 0">${esc(W('Todavía no hay vídeos guardados de este estudio.','No saved videos for this study yet.'))}</p>`;
+    box.querySelectorAll('[data-trkopen]').forEach(b=>b.onclick=()=>trkOpenDrive(b.dataset.trkopen,fs.find(f=>f.id===b.dataset.trkopen)));}
+  catch(e){box.innerHTML=`<p class="note" style="margin:6px 0">${esc(W('No se pudo leer la carpeta de vídeos: ','Could not read the videos folder: ')+e.message)}</p>`;}
+}
+async function trkOpenDrive(id,f){
+  trkMsg(W('Descargando de Drive…','Downloading from Drive…'));
+  try{const blob=await GD.download(id,'blob');const fps=f&&f.appProperties&&+f.appProperties.fps||0;
+    $('#trk-label').value=(f&&f.appProperties&&f.appProperties.label)||'';
+    await trkLoad(new Blob([blob],{type:(f&&f.mimeType)||blob.type||'video/webm'}),f?f.name:'video.webm',fps,id);
+    const base=(f?f.name:'').replace(/\.[^.]+$/,''),fid=await trkFolder();
+    const j=(await GD.list(`'${fid}' in parents and name='${GD.esc(base+'_tracking.json')}' and trashed=false`,'files(id)'))[0];
+    if(j){const d=await GD.download(j.id,'json');if(d&&Array.isArray(d.frames)){TRK.res={model:d.model,side:d.side,frames:d.frames.map(fr=>fr?Object.fromEntries(Object.entries(fr).map(([k,p])=>[k,p])):null)};trkAnalyse();trkMsg(W('Vídeo y seguimiento guardado cargados.','Video and saved tracking loaded.'));}}
+  }catch(e){trkMsg(W('No se pudo abrir: ','Could not open: ')+e.message,1);}
+}
+
+/* ---------- MediaPipe Pose ---------- */
+async function trkLoadMP(model){
+  if(TRK.mp&&TRK.mpModel===model)return TRK.mp;
+  trkProg(W('Cargando MediaPipe (la primera vez tarda un poco)…','Loading MediaPipe (slower the first time)…'));
+  const mod=await import(MP_BASE+'/vision_bundle.mjs');const fs=await mod.FilesetResolver.forVisionTasks(MP_BASE+'/wasm');
+  const opt=d=>({baseOptions:{modelAssetPath:MP_MODELS[model],delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
+  let lm;try{lm=await mod.PoseLandmarker.createFromOptions(fs,opt('GPU'));}catch(e){lm=await mod.PoseLandmarker.createFromOptions(fs,opt('CPU'));}
+  if(TRK.mp)try{TRK.mp.close();}catch(e){}
+  TRK.mp=lm;TRK.mpModel=model;return lm;
+}
+const trkProg=t=>{const e=$('#trk-prog');if(e)e.textContent=t||'';};
+async function trkRun(){
+  if(!TRK.blob)return;trkPause();const model=$('#trk-model').value;LS.set('trk_model',model);LS.set('trk_side',$('#trk-side').value);
+  let lm;try{lm=await trkLoadMP(model);}catch(e){trkProg('');return trkMsg(W('No se pudo cargar MediaPipe: ','Could not load MediaPipe: ')+e.message,1);}
+  const v=trkV(),n=Math.max(1,Math.round(TRK.dur*TRK.fps)),frames=new Array(n).fill(null);TRK.cancel=false;
+  $('#trk-run').disabled=true;$('#trk-stop').style.display='';let last=-1;const t0=performance.now();
+  for(let k=0;k<n&&!TRK.cancel;k++){
+    await trkSeek((k+.5)/TRK.fps);let ts=Math.round((k+.5)/TRK.fps*1000);if(ts<=last)ts=last+1;last=ts;
+    let r;try{r=lm.detectForVideo(v,ts);}catch(e){r=null;}
+    const L=r&&r.landmarks&&r.landmarks[0];
+    if(L){const fr={};Object.entries(MP_IDX).forEach(([key,[a,b]])=>{const p=L[a],q=L[b];fr[key+'L']=[p.x,p.y,p.visibility??1];fr[key+'R']=[q.x,q.y,q.visibility??1];});frames[k]=fr;}
+    if(k%4===0){trkProg(W(`Analizando ${k+1}/${n}…`,`Analysing ${k+1}/${n}…`));await new Promise(r=>setTimeout(r,0));}
+  }
+  $('#trk-run').disabled=false;$('#trk-stop').style.display='none';
+  if(TRK.cancel){trkProg(W('Parado.','Stopped.'));return;}
+  TRK.res={model,side:$('#trk-side').value,frames};trkAnalyse();
+  trkProg(W(`Hecho en ${fmt((performance.now()-t0)/1000,1)} s.`,`Done in ${fmt((performance.now()-t0)/1000,1)} s.`));
+  if(TRK.driveId&&GD.ok)trkSaveRes().catch(()=>{});
+}
+function trkSideOf(){const R=TRK.res;if(R.side==='L'||R.side==='R')return R.side;
+  let l=0,r=0;R.frames.forEach(f=>{if(!f)return;['troc','rodilla','tobillo','talon','puntera'].forEach(k=>{l+=f[k+'L'][2];r+=f[k+'R'][2];});});return l>=r?'L':'R';}
+function trkPts(f,side){if(!f)return null;const P={};BIKE_SETS.mp.forEach(k=>{const p=f[k+side];if(p)P[k]=[p[0]*TRK.W,p[1]*TRK.H];});return P;}
+function trkAnalyse(){
+  const R=TRK.res,side=trkSideOf();R.useSide=side;const fem=caseFemur(),n=R.frames.length;
+  const S={};TRK_VARS.forEach(([k])=>S[k]=new Array(n).fill(null));S.kops=new Array(n).fill(null);S.footx=new Array(n).fill(null);
+  R.frames.forEach((f,i)=>{const P=trkPts(f,side);if(!P)return;
+    const shape={t:'bike',set:'mp',p:BIKE_SETS.mp.map(k=>P[k])};
+    bikeMeasures(shape,0,fem).forEach(m=>{if(S[m.key])S[m.key][i]=m.val;});
+    if(P.hombro&&P.troc&&P.rodilla)S.cadera2[i]=angDeg(P.hombro,P.troc,P.rodilla);
+    const fc=bikeFacing(bikePts(shape));if(P.talon&&P.puntera)S.footx[i]=fc*((P.talon[0]+P.puntera[0])/2);});
+  // suavizado ligero: mediana de 5
+  Object.keys(S).forEach(k=>{const a=S[k];S[k]=a.map((_,i)=>{const w=[];for(let j=i-2;j<=i+2;j++)if(a[j]!=null)w.push(a[j]);if(a[i]==null||w.length<2)return a[i];w.sort((x,y)=>x-y);return w[Math.floor(w.length/2)];});});
+  R.S=S;
+  // periodo de pedalada por autocorrelación de la rodilla
+  const kn=S.rodilla,valid=kn.map(x=>x!=null);const m=kn.filter(x=>x!=null);const mean=m.reduce((a,b)=>a+b,0)/(m.length||1);
+  let best=0,P=0;const lo=Math.round(.3*TRK.fps),hi=Math.min(Math.round(1.6*TRK.fps),Math.floor(n/2));
+  for(let L=lo;L<=hi;L++){let s=0,c=0;for(let i=0;i+L<n;i++)if(valid[i]&&valid[i+L]){s+=(kn[i]-mean)*(kn[i+L]-mean);c++;}if(c>10&&s/c>best){best=s/c;P=L;}}
+  R.period=P;const win=Math.max(2,Math.round((P||TRK.fps*.6)*.4));
+  const ext=[],fwd=[];
+  for(let i=0;i<n;i++){if(kn[i]==null)continue;let isMin=true,isF=S.footx[i]!=null;for(let j=Math.max(0,i-win);j<=Math.min(n-1,i+win);j++){if(j===i)continue;if(kn[j]!=null&&kn[j]<kn[i])isMin=false;if(isF&&S.footx[j]!=null&&S.footx[j]>S.footx[i])isF=false;}
+    if(isMin&&(!ext.length||i-ext[ext.length-1]>win))ext.push(i);if(isF&&(!fwd.length||i-fwd[fwd.length-1]>win))fwd.push(i);}
+  R.ext=ext;R.fwd=fwd;
+  $('#trk-res-box').style.display='';trkSlots();trkSummary();trkChart();trkOverlay();
+}
+const trkMS=a=>{const x=a.filter(v=>v!=null&&isFinite(v));if(!x.length)return null;const m=x.reduce((s,v)=>s+v,0)/x.length;const sd=x.length>1?Math.sqrt(x.reduce((s,v)=>s+(v-m)**2,0)/(x.length-1)):0;return {m,sd,n:x.length};};
+function trkSummary(){
+  const R=TRK.res,S=R.S,box=$('#trk-sum');if(!box)return;const f1=x=>fmt(x,1);
+  const at=(arr,idx)=>idx.map(i=>arr[i]);const per=R.period?R.period/TRK.fps:0;
+  const kmax=[];if(R.ext.length>1)for(let c=0;c+1<R.ext.length;c++){let mx=null;for(let i=R.ext[c];i<=R.ext[c+1];i++)if(S.rodilla[i]!=null)mx=Math.max(mx??-1e9,S.rodilla[i]);kmax.push(mx);}
+  const row=(lab,o,extra)=>o?`<tr><td>${esc(lab)}</td><td><b>${f1(o.m)}°</b> ± ${f1(o.sd)}</td><td>${extra||''}</td><td>n = ${o.n}</td></tr>`:'';
+  const ke=trkMS(at(S.rodilla,R.ext));
+  box.innerHTML=`<table class="r-t trk-t"><thead><tr><th>${esc(W('Variable','Variable'))}</th><th>${esc(W('Media ± DE','Mean ± SD'))}</th><th></th><th>${esc(W('Ciclos','Cycles'))}</th></tr></thead><tbody>
+    ${row(W('Rodilla en máx. extensión (flexión)','Knee at max extension (flexion)'),ke,ke?W(`extensión ${f1(180-ke.m)}°`,`extension ${f1(180-ke.m)}°`):'')}
+    ${row(W('Rodilla flexión máxima','Knee max flexion'),trkMS(kmax))}
+    ${row(W('Tobillo en máx. extensión de rodilla','Ankle at max knee extension'),trkMS(at(S.tobillo,R.ext)))}
+    ${row(W('Cadera (hombro–cadera–rodilla) en máx. extensión','Hip (shoulder–hip–knee) at max extension'),trkMS(at(S.cadera2,R.ext)))}
+    ${row(W('Tronco (media)','Trunk (mean)'),trkMS(S.tronco))}
+    ${row(W('Codo (media)','Elbow (mean)'),trkMS(S.codo))}
+  </tbody></table><p class="note" style="margin:4px 0">${esc(W(`Lado analizado: ${R.useSide==='L'?'izquierdo':'derecho'} · cadencia ≈ ${per?Math.round(60/per):'–'} rpm · ${R.ext.length} máx. extensiones detectadas.`,`Side analysed: ${R.useSide==='L'?'left':'right'} · cadence ≈ ${per?Math.round(60/per):'–'} rpm · ${R.ext.length} max extensions detected.`))}</p>`;
+}
+function trkChart(){
+  const c=$('#trk-chart');if(!c||!TRK.res)return;const R=TRK.res,key=$('#trk-var').value||'rodilla',a=R.S[key]||[];
+  const dpr=window.devicePixelRatio||1,w=c.clientWidth||800,h=170;c.width=w*dpr;c.height=h*dpr;const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const vals=a.filter(v=>v!=null);if(!vals.length)return;let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<5){lo-=2.5;hi+=2.5;}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
+  const L=40,Rr=8,T=8,B=20,X=i=>L+(w-L-Rr)*i/Math.max(1,a.length-1),Y=v=>T+(h-T-B)*(1-(v-lo)/(hi-lo));
+  g.strokeStyle='#e3e7ec';g.fillStyle='#667085';g.font='11px Roboto, Arial';g.lineWidth=1;
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(w-Rr,y);g.stroke();g.fillText(fmt(v,0)+'°',4,y+4);}
+  g.strokeStyle='#1f6feb';g.lineWidth=1.6;g.beginPath();let on=false;a.forEach((v,i)=>{if(v==null){on=false;return;}if(!on){g.moveTo(X(i),Y(v));on=true;}else g.lineTo(X(i),Y(v));});g.stroke();
+  if(key==='rodilla'){g.fillStyle='#e5484d';R.ext.forEach(i=>{if(a[i]!=null){g.beginPath();g.arc(X(i),Y(a[i]),3.2,0,7);g.fill();}});}
+  c._X=X;c._n=a.length;trkChartCursor();
+}
+function trkChartCursor(){const c=$('#trk-chart');if(!c||!c._X||!TRK.res)return;
+  let o=$('#trk-chart-cur');if(!o){o=document.createElement('div');o.id='trk-chart-cur';o.className='trk-cur';c.parentNode.insertBefore(o,c.nextSibling);}
+  const x=c._X(trkFrame());o.style.left=(c.offsetLeft+x)+'px';o.style.top=c.offsetTop+'px';o.style.height=c.clientHeight+'px';}
+function trkOverlay(){
+  const v=trkV(),cv=$('#trk-ov');if(!cv)return;const r=v.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.style.width=r.width+'px';cv.style.height=r.height+'px';
+  const g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+  if(!TRK.res||!$('#trk-showov').checked||!TRK.W)return;const f=TRK.res.frames[trkFrame()];const P=trkPts(f,TRK.res.useSide);if(!P)return;
+  // el vídeo se muestra con object-fit: contain
+  const s=Math.min(cv.width/TRK.W,cv.height/TRK.H),ox=(cv.width-TRK.W*s)/2,oy=(cv.height-TRK.H*s)/2,Q=p=>[ox+p[0]*s,oy+p[1]*s];
+  const segs=[['mano','codo','#a855f7'],['codo','hombro','#a855f7'],['hombro','cabeza','#ef4444'],['hombro','troc','#f97316'],['troc','rodilla','#ec4899'],['rodilla','tobillo','#eab308'],['tobillo','talon','#22c55e'],['talon','puntera','#22c55e'],['tobillo','puntera','#22c55e']];
+  g.lineWidth=3*dpr;g.lineCap='round';segs.forEach(([a,b,col])=>{if(P[a]&&P[b]){const A=Q(P[a]),B=Q(P[b]);g.strokeStyle=col;g.beginPath();g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1]);g.stroke();}});
+  g.fillStyle='#fff';g.strokeStyle='#111';g.lineWidth=1.5*dpr;Object.values(P).forEach(p=>{const q=Q(p);g.beginPath();g.arc(q[0],q[1],4*dpr,0,7);g.fill();g.stroke();});
+  const kv=TRK.res.S&&TRK.res.S.rodilla[trkFrame()];if(kv!=null&&P.rodilla){const q=Q(P.rodilla);g.font=`600 ${13*dpr}px Roboto, Arial`;const t=fmt(kv,1)+'°';const tw=g.measureText(t).width;
+    g.fillStyle='rgba(236,72,153,.95)';g.fillRect(q[0]+8*dpr,q[1]-18*dpr,tw+10*dpr,20*dpr);g.fillStyle='#fff';g.fillText(t,q[0]+13*dpr,q[1]-3*dpr);}
+}
+function trkNext(list){if(!TRK.res||!list.length)return;const k=trkFrame();const nx=list.find(i=>i>k);trkGo(nx!=null?nx:list[0]);}
+function trkSlots(){const s=$('#trk-slot');if(!s||!CUR)return;const cur=s.value;s.innerHTML=CUR.imgs.map((im,i)=>`<option value="${i}">${esc(im.cap||(W('Imagen ','Image ')+(i+1)))}${im.src?' ✓':''}</option>`).join('');if(cur)s.value=cur;}
+async function trkSend(){
+  if(!TRK.res||!CUR)return;const i=+$('#trk-slot').value,im=CUR.imgs[i];if(!im)return;
+  if(im.src&&!confirm(W(`«${im.cap||'imagen'}» ya tiene una imagen. ¿Sustituirla por este fotograma?`,`"${im.cap||'image'}" already has an image. Replace it with this frame?`)))return;
+  const v=trkV(),mx=1400,sc=Math.min(1,mx/Math.max(TRK.W,TRK.H)),c=document.createElement('canvas');c.width=Math.round(TRK.W*sc);c.height=Math.round(TRK.H*sc);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  const url=c.toDataURL('image/jpeg',.9),P=trkPts(TRK.res.frames[trkFrame()],TRK.res.useSide);
+  im.src=url;im.base=url;im.did=null;
+  const low=P&&BIKE_SETS.low.every(k=>P[k])?{t:'bike',set:'low',p:BIKE_SETS.low.map(k=>[P[k][0]*sc,P[k][1]*sc])}:null;
+  im.ann=low?{v:2,flip:false,shapes:[low]}:undefined;if(!low){delete im.ann;delete im.base;}
+  setDirty(true);scheduleDraft();try{renderImgs();}catch(e){}
+  showView('form');await angOpen(i);toast(W('Fotograma enviado con el tren inferior automático: revisa los puntos y guarda.','Frame sent with automatic lower body: check the points and save.'));
+}
+function trkCSV(){
+  if(!TRK.res)return;const S=TRK.res.S,keys=TRK_VARS.map(x=>x[0]).concat(['kops']),n=S.rodilla.length;
+  const lines=[['frame','t_s'].concat(keys).join(';')];
+  for(let i=0;i<n;i++)lines.push([i+1,((i+.5)/TRK.fps).toFixed(4)].concat(keys.map(k=>S[k][i]==null?'':S[k][i].toFixed(2).replace('.',','))).join(';'));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));a.download=(TRK.name||'tracking').replace(/\.[^.]+$/,'')+'_angulos.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function trkDownload(){if(!TRK.blob)return;const a=document.createElement('a');a.href=TRK.url;a.download=TRK.name||'video.webm';a.click();}
+function trkShow(){trkLang();trkSlots();trkList();trkDevices();trkOverlay();}
+function bindTrack(){
+  $('#trk-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)trkLoad(f,f.name,0,null);};
+  $('#trk-cam').onclick=trkCamOn;$('#trk-rec').onclick=trkRecord;$('#trk-save').onclick=trkSave;$('#trk-dl').onclick=trkDownload;
+  $('#trk-play').onclick=trkPlay;$('#trk-prev').onclick=()=>trkGo(trkFrame()-1);$('#trk-next').onclick=()=>trkGo(trkFrame()+1);
+  $('#trk-pos').oninput=e=>trkGo(+e.target.value);
+  {const sp=$('#trk-speed');sp.value=LS.get('cam_speed')||50;sp.oninput=()=>{LS.set('cam_speed',sp.value);trkSpeedLbl();const v=trkV();if(TRK.playing)v.playbackRate=trkSpeed();};}
+  ['res','dur','model','side'].forEach(k=>{const v=LS.get('trk_'+k),s=$('#trk-'+k);if(v&&[...s.options].some(o=>o.value===v))s.value=v;});
+  if(!LS.get('trk_model'))$('#trk-model').value='full';
+  $('#trk-run').onclick=trkRun;$('#trk-stop').onclick=()=>{TRK.cancel=true;};
+  $('#trk-var').onchange=trkChart;$('#trk-showov').onchange=trkOverlay;
+  $('#trk-goext').onclick=()=>trkNext(TRK.res?TRK.res.ext:[]);$('#trk-go90').onclick=()=>trkNext(TRK.res?TRK.res.fwd:[]);
+  $('#trk-send').onclick=trkSend;$('#trk-csv').onclick=trkCSV;
+  $('#trk-chart').onclick=e=>{const c=e.currentTarget;if(!c._X||!c._n)return;const r=c.getBoundingClientRect(),x=e.clientX-r.left;const L=40,w=c.clientWidth-L-8;trkGo(Math.round((x-L)/w*(c._n-1)));};
+  trkV().addEventListener('seeked',()=>{if(!TRK.playing){trkOverlay();trkTime();trkChartCursor();}});
+  window.addEventListener('resize',()=>{if($('#v-track').classList.contains('on')){trkOverlay();trkChart();}});
+  document.addEventListener('keydown',e=>{if(!$('#v-track').classList.contains('on')||!TRK.blob)return;const tag=(e.target.tagName||'');if(tag==='INPUT'&&e.target.type!=='range'||tag==='TEXTAREA'||tag==='SELECT')return;
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();trkGo(trkFrame()+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?10:1));}
+    else if((e.key===' '||e.code==='Space')&&tag!=='BUTTON'){e.preventDefault();trkPlay();}});
+  trkLang();trkEnable(false);
+}
+
 async function init(){
   i18nInit();
   await DB.open();
@@ -2620,7 +3001,9 @@ async function init(){
   else{const last=await DB.get('kv','last');const c=last&&await DB.get('cases',last);CUR=c||blankCase();fillForm();setDirty(false);}
 
   $$('#tabs button').forEach(b=>b.onclick=()=>showView(b.dataset.v));
-  $$('#modes button').forEach(b=>b.onclick=async()=>{const m=b.dataset.m;if(MODE()===m)return;CUR.v.modo=m;SETTINGS.last_mode=m;DB.put('kv',SETTINGS,'settings').catch(()=>{});
+  $$('#modes button').forEach(b=>b.onclick=async()=>{const m=b.dataset.m;if(m==='track'){showView('track');return;}
+    if($('#v-track').classList.contains('on')){showView('form');if(MODE()===m)return;}
+    if(MODE()===m)return;CUR.v.modo=m;SETTINGS.last_mode=m;DB.put('kv',SETTINGS,'settings').catch(()=>{});
     fillForm();setDirty(true);scheduleDraft();if($('#v-report').classList.contains('on'))renderReport();toast(m==='simple'?'Ficha simplificada':'Ficha completa');});
   $('#b-save').onclick=()=>saveCase();
   $('#b-new').onclick=async()=>{if(DIRTY&&!confirm('Hay cambios sin guardar. ¿Empezar un estudio nuevo igualmente?'))return;CUR=blankCase();fillForm();setDirty(false);await DB.put('kv',null,'draft');showView('form');toast('Nuevo estudio: '+CUR.id);};
@@ -2641,7 +3024,7 @@ async function init(){
   buildTecList(); renderDrive(); updateDriveBadge();
   if(GD.available&&new URLSearchParams(location.search).get('carpeta')) showView('cases');
   $('#b-pdf').onclick=downloadPDF;
-  bindCapture();
+  bindCapture();bindTrack();
   $('#opt-retul').onchange=renderReport; $('#opt-meas').onchange=renderReport; $('#opt-ann').onchange=renderReport; $('#opt-dual').onchange=renderReport;
   $('#m-settings').onclick=e=>{if(e.target.id==='m-settings')closeModal();};
   window.addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue='';}});
