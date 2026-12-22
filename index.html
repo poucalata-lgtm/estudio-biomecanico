@@ -381,6 +381,16 @@ body.pdfcap .repwrap{display:block;padding:0}
       <button class="btn" id="trk-stop" style="display:none" data-es="Parar" data-en="Stop"></button>
       <span class="note" id="trk-prog" style="margin:0"></span>
     </div>
+    <h3 data-es="3 · Marcadores (pegatinas)" data-en="3 · Markers (stickers)"></h3>
+    <p class="note" data-es="Pega marcadores reflectantes o de color en los puntos anatómicos. Para en un fotograma donde se vean bien, pulsa «Marcar pegatinas» y haz clic en cada una (o «Saltar» las que no lleve); después, «Seguir marcadores». Los puntos sin marcar se toman de MediaPipe si lo has pasado antes. Sobre calcetín o zapatilla blancos usa pegatinas oscuras." data-en="Stick reflective or coloured markers on the anatomical landmarks. Stop on a frame where they are clearly visible, press &quot;Mark stickers&quot; and click each one (or &quot;Skip&quot; those not used); then &quot;Track markers&quot;. Unmarked points are taken from MediaPipe if you have run it. On white socks or shoes use dark stickers."></p>
+    <div class="trk-row">
+      <button class="btn" id="trk-mk-start" disabled data-es="🎯 Marcar pegatinas" data-en="🎯 Mark stickers"></button>
+      <button class="btn" id="trk-mk-skip" style="display:none" data-es="Saltar" data-en="Skip"></button>
+      <button class="btn" id="trk-mk-done" style="display:none" data-es="Terminar" data-en="Finish"></button>
+      <button class="btn pri" id="trk-mk-run" disabled data-es="▶ Seguir marcadores" data-en="▶ Track markers"></button>
+      <select id="trk-mk-fix" style="display:none"></select>
+      <span class="note" id="trk-mk-msg" style="margin:0"></span>
+    </div>
     <div id="trk-res-box" style="display:none">
       <div class="trk-row">
         <select id="trk-var"></select>
@@ -2867,7 +2877,7 @@ const trkV=()=>TRK.mj||$('#trk-video');
 const trkImg=()=>TRK.mj?TRK.mj.cv:$('#trk-video');   // lo que se dibuja o se analiza
 function trkMjOff(){if(TRK.mj){TRK.mj.close();TRK.mj=null;}const c=$('#trk-mjc');if(c)c.style.display='none';$('#trk-video').style.display='';}
 function trkOnSeeked(){if(!TRK.playing){trkOverlay();trkTime();trkChartCursor();}}
-function trkEnable(on){['#trk-pos','#trk-prev','#trk-play','#trk-next','#trk-run','#trk-dl'].forEach(s=>$(s).disabled=!on);$('#trk-save').disabled=!on||!!TRK.driveId;$('#trk-empty').style.display=on?'none':'';}
+function trkEnable(on){['#trk-pos','#trk-prev','#trk-play','#trk-next','#trk-run','#trk-dl','#trk-mk-start'].forEach(s=>$(s).disabled=!on);$('#trk-save').disabled=!on||!!TRK.driveId;$('#trk-empty').style.display=on?'none':'';}
 function trkPlayBtn(){const b=$('#trk-play');if(b)b.textContent=TRK.playing?W('❚❚ Pausa','❚❚ Pause'):W('▶ Reproducir','▶ Play');}
 function trkSpeed(){return Math.max(.1,Math.min(1,(+$('#trk-speed').value||50)/100));}
 function trkSpeedLbl(){const s=Math.round(trkSpeed()*100),e=$('#trk-speed-v');if(e)e.textContent=s>=100?W('100 % · velocidad real','100% · real speed'):W(`${s} % · ${100-s} % más lento`,`${s}% · ${100-s}% slower`);}
@@ -2878,7 +2888,7 @@ function trkTime(){const v=trkV(),e=$('#trk-time');if(!e)return;if(!TRK.blob){e.
 
 /* ---------- cargar un vídeo ---------- */
 async function trkLoad(blob,name,fps,driveId){
-  trkCamOff();trkPause();trkMjOff();
+  trkCamOff();trkPause();trkMjOff();mkReset();
   if(TRK.url)URL.revokeObjectURL(TRK.url);
   TRK.blob=blob;TRK.name=name||'video.webm';TRK.url=URL.createObjectURL(blob);TRK.res=null;TRK.driveId=driveId||null;$('#trk-res-box').style.display='none';
   let mj=null;try{mj=await MJ.open(blob);}catch(e){console.warn('MJPEG',e);}
@@ -2922,7 +2932,7 @@ async function trkDevices(){try{const ds=(await navigator.mediaDevices.enumerate
   s.innerHTML=ds.map((d,k)=>`<option value="${esc(d.deviceId)}">${esc(d.label||(W('Cámara ','Camera ')+(k+1)))}</option>`).join('');if(cur&&ds.some(d=>d.deviceId===cur))s.value=cur;}catch(e){}}
 function trkCamOff(){if(TRK.stream){TRK.stream.getTracks().forEach(t=>t.stop());TRK.stream=null;}$('#trk-rec').disabled=true;const v=trkV();if(v&&v.srcObject){v.srcObject=null;}}
 async function trkCamOn(){
-  trkPause();trkCamOff();trkMjOff();trkEnable(false);TRK.res=null;$('#trk-res-box').style.display='none';const [h,f]=$('#trk-res').value.split('|').map(Number),dev=$('#trk-dev').value;
+  trkPause();trkCamOff();trkMjOff();mkReset();trkEnable(false);TRK.res=null;$('#trk-res-box').style.display='none';const [h,f]=$('#trk-res').value.split('|').map(Number),dev=$('#trk-dev').value;
   LS.set('trk_res',$('#trk-res').value);if(dev)LS.set('trk_dev',dev);
   try{TRK.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:dev?{exact:dev}:undefined,height:{ideal:h},width:{ideal:Math.round(h*16/9)},frameRate:{ideal:f}}});}
   catch(e){trkMsg(W('No se pudo abrir la cámara: ','Could not open the camera: ')+e.message,1);return;}
@@ -3034,7 +3044,7 @@ async function trkRun(){
   $('#trk-run').disabled=false;$('#trk-stop').style.display='none';
   if(TRK.cancel){trkProg(W('Parado.','Stopped.'));return;}
   if(!frames.some(Boolean)){trkProg('');return trkMsg(errs?W(`MediaPipe dio error en ${errs} fotogramas. Recarga la página y prueba otra vez.`,`MediaPipe failed on ${errs} frames. Reload the page and try again.`):W('No se ha detectado a ninguna persona en el vídeo.','No person was detected in the video.'),1);}
-  TRK.res={model,side:$('#trk-side').value,frames};trkAnalyse();
+  TRK.mpFrames=frames;TRK.res={model,side:$('#trk-side').value,frames};trkAnalyse();if(TRK.mk&&TRK.mk.pos)mkBuild();   // con marcadores: se combinan
   trkProg(W(`Hecho en ${fmt((performance.now()-t0)/1000,1)} s.`,`Done in ${fmt((performance.now()-t0)/1000,1)} s.`));
   if(TRK.driveId&&GD.ok)trkSaveRes().catch(()=>{});
 }
@@ -3097,6 +3107,7 @@ function trkOverlay(){
   const v=trkV(),cv=$('#trk-ov');if(!cv)return;const r=v.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
   cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.style.width=r.width+'px';cv.style.height=r.height+'px';
   const g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+  if(TRK.W&&(TRK.mkPick||TRK.mk)){const s0=Math.min(cv.width/TRK.W,cv.height/TRK.H),ox0=(cv.width-TRK.W*s0)/2,oy0=(cv.height-TRK.H*s0)/2;mkDraw(g,p=>[ox0+p[0]*s0,oy0+p[1]*s0],dpr);}
   if(!TRK.res||!$('#trk-showov').checked||!TRK.W)return;const f=TRK.res.frames[trkFrame()];const P=trkPts(f,TRK.res.useSide);if(!P)return;
   // el vídeo se muestra con object-fit: contain
   const s=Math.min(cv.width/TRK.W,cv.height/TRK.H),ox=(cv.width-TRK.W*s)/2,oy=(cv.height-TRK.H*s)/2,Q=p=>[ox+p[0]*s,oy+p[1]*s];
@@ -3126,6 +3137,127 @@ function trkCSV(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));a.download=(TRK.name||'tracking').replace(/\.[^.]+$/,'')+'_angulos.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 function trkDownload(){if(!TRK.blob)return;const a=document.createElement('a');a.href=TRK.url;a.download=TRK.name||'video.webm';a.click();}
+/* ---------- MARCADORES (pegatinas reflectantes o de color) ----------
+   Se hace clic en cada pegatina en un fotograma; luego se sigue sola en todo el vídeo buscando la mancha (más clara u oscura que su
+   entorno) cerca de donde se predice que estará. Si en un punto no hay contraste (p. ej. zapatilla blanca) se sigue la textura de la zona.
+   Los puntos sin marcar se toman de MediaPipe si se ha pasado antes. */
+const MK_KEYS=[['hombro','Hombro (acromion)','Shoulder (acromion)'],['codo','Codo (epicóndilo)','Elbow (epicondyle)'],['mano','Muñeca (estiloides)','Wrist (styloid)'],
+  ['troc','Trocánter','Greater trochanter'],['rodilla','Rodilla (epicóndilo femoral)','Knee (femoral epicondyle)'],['tobillo','Tobillo (maléolo)','Ankle (malleolus)'],
+  ['talon','Talón','Heel'],['puntera','5.º metatarsiano','5th metatarsal']];
+const mkLab=k=>{const r=MK_KEYS.find(x=>x[0]===k);return r?W(r[1],r[2]):k;};
+const mkMsg=(t,bad)=>{const e=$('#trk-mk-msg');if(e){e.textContent=t||'';e.style.color=bad?'#c0392b':'';}};
+function mkScale(){const W=TRK.W||640;return {b:Math.max(3,Math.round(W/213)),R:Math.max(10,Math.round(.022*W*60/Math.max(25,TRK.fps||30))),c:Math.max(2,Math.round(W/320)),s:Math.max(1,Math.ceil(W/640))};}
+function mkCtx(){let c=TRK.mkCv;if(!c||c.width!==TRK.W||c.height!==TRK.H){c=TRK.mkCv=document.createElement('canvas');c.width=TRK.W;c.height=TRK.H;TRK.mkG=c.getContext('2d',{willReadFrequently:true});}
+  TRK.mkG.drawImage(trkImg(),0,0,TRK.W,TRK.H);return TRK.mkG;}
+async function mkFrame(k){await trkSeek((k+.5)/TRK.fps);return mkCtx();}
+function mkGray(g,x0,y0,w,h){const d=g.getImageData(x0,y0,w,h).data,o=new Float32Array(w*h);for(let i=0,j=0;i<o.length;i++,j+=4)o[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2];return o;}
+function mkTop(g,w,h,b){   // brillo menos la media local (caja de 2b+1): las pegatinas dan picos
+  const I=new Float64Array((w+1)*(h+1));for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r;}}
+  const t=new Float32Array(w*h);for(let y=0;y<h;y++){const ya=Math.max(0,y-b),yb=Math.min(h,y+b+1);for(let x=0;x<w;x++){const xa=Math.max(0,x-b),xb=Math.min(w,x+b+1);
+    const s=I[yb*(w+1)+xb]-I[ya*(w+1)+xb]-I[yb*(w+1)+xa]+I[ya*(w+1)+xa];t[y*w+x]=g[y*w+x]-s/((yb-ya)*(xb-xa));}}return t;}
+function mkROI(p,m){const x0=Math.max(0,Math.floor(p[0]-m)),y0=Math.max(0,Math.floor(p[1]-m)),x1=Math.min(TRK.W,Math.ceil(p[0]+m+1)),y1=Math.min(TRK.H,Math.ceil(p[1]+m+1));return [x0,y0,x1-x0,y1-y0];}
+function mkPeak(g,p,pol,R,sig,cn){   // cn = {c:[x,y],L,tol}: la distancia al punto anterior de la cadena debe parecerse a la del fotograma marcado   // pico más fuerte cerca de p (con preferencia por la predicción) y su centroide subpíxel
+  const {b,c}=mkScale(),[x0,y0,w,h]=mkROI(p,R+b+c+1);if(w<5||h<5)return null;
+  const th=mkTop(mkGray(g,x0,y0,w,h),w,h,b);let best=-1e9,bx=0,by=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x0+x-p[0],dy=y0+y-p[1],d2=dx*dx+dy*dy;if(d2>R*R||(cn&&Math.abs(Math.hypot(x0+x-cn.c[0],y0+y-cn.c[1])-cn.L)>cn.L*cn.tol))continue;const v=th[y*w+x]*(pol||1);
+    const sc=pol?v*Math.exp(-d2/(2*sig*sig)):Math.abs(th[y*w+x])*Math.exp(-d2/(2*sig*sig));if(sc>best){best=sc;bx=x;by=y;}}
+  const pl=pol||(th[by*w+bx]>=0?1:-1),pk=th[by*w+bx]*pl;let sx=0,sy=0,sw=0;
+  for(let y=Math.max(0,by-c);y<=Math.min(h-1,by+c);y++)for(let x=Math.max(0,bx-c);x<=Math.min(w-1,bx+c);x++){const v=th[y*w+x]*pl-pk/2;if(v>0){sx+=v*(x0+x);sy+=v*(y0+y);sw+=v;}}
+  return {x:sw?sx/sw:x0+bx,y:sw?sy/sw:y0+by,peak:pk,pol:pl};}
+function mkPatch(g,p,hp,s){   // parche reducido (paso s) centrado en p
+  const n=2*hp+1,[x0,y0,w,h]=mkROI(p,(hp+1)*s);const d=mkGray(g,x0,y0,w,h),o=new Float32Array(n*n);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=Math.round(p[0]+(i-hp)*s)-x0,y=Math.round(p[1]+(j-hp)*s)-y0;o[j*n+i]=d[Math.max(0,Math.min(h-1,y))*w+Math.max(0,Math.min(w-1,x))];}return o;}
+function mkNCC(g,p,tpl,hp,R,cn){   // seguimiento por textura (correlación normalizada) a resolución reducida
+  const {s}=mkScale(),r=Math.ceil(R/s),n=2*hp+1,m=r+hp,N=2*m+1,big=mkPatch(g,p,m,s);
+  let tm=0;for(const v of tpl)tm+=v;tm/=tpl.length;let ts=0;for(const v of tpl)ts+=(v-tm)**2;ts=Math.sqrt(ts)||1;
+  let best=-2,bi=0,bj=0;const sc=new Float32Array((2*r+1)*(2*r+1));
+  for(let oy=-r;oy<=r;oy++)for(let ox=-r;ox<=r;ox++){if(cn&&Math.abs(Math.hypot(p[0]+ox*s-cn.c[0],p[1]+oy*s-cn.c[1])-cn.L)>cn.L*cn.tol){sc[(oy+r)*(2*r+1)+ox+r]=-2;continue;}let sm=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++)sm+=big[(j+oy+r)*N+i+ox+r];const mm=sm/(n*n);
+    let num=0,den=0;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=big[(j+oy+r)*N+i+ox+r]-mm;num+=a*(tpl[j*n+i]-tm);den+=a*a;}
+    const v=num/((Math.sqrt(den)||1)*ts)*Math.exp(-(ox*ox+oy*oy)/(2*(r*.7)**2)*.15);sc[(oy+r)*(2*r+1)+ox+r]=v;if(v>best){best=v;bi=ox;bj=oy;}}
+  const at=(x,y)=>Math.abs(x)<=r&&Math.abs(y)<=r?sc[(y+r)*(2*r+1)+x+r]:best,par=(a,c0,b)=>{const d=a-2*c0+b;return d<0?.5*(a-b)/d:0;};
+  return {x:p[0]+(bi+par(at(bi-1,bj),best,at(bi+1,bj)))*s,y:p[1]+(bj+par(at(bi,bj-1),best,at(bi,bj+1)))*s,ncc:best};}
+function mkInit(g,x,y){   // al hacer clic: busca la pegatina más cercana; si no hay contraste, se sigue la textura
+  const {R,c,s}=mkScale(),q=mkPeak(g,[x,y],0,Math.max(4,Math.round(R*.6)),c*3);
+  if(q&&q.peak>=50)return {x:q.x,y:q.y,mode:'peak',pol:q.pol,pk:q.peak};
+  const hp=7;return {x,y,mode:'tex',tpl:mkPatch(g,[x,y],hp,s),hp};}
+const MK_PARENT={codo:'hombro',mano:'codo',rodilla:'troc',tobillo:'rodilla',talon:'tobillo',puntera:'tobillo'};
+function mkStep(g,st,mk,cn){   // un fotograma: actualiza st={p,v}; devuelve [x,y,ok]
+  const {R}=mkScale(),pr=[st.p[0]+st.v[0],st.p[1]+st.v[1]];let q=null,ok=false;
+  if(mk.mode==='peak'){q=mkPeak(g,pr,mk.pol,R,R*.6,cn);ok=!!q&&q.peak>=Math.max(10,mk.pk*.4);}
+  else{q=mkNCC(g,pr,mk.tpl,mk.hp,R,cn);ok=!!q&&q.ncc>=.5;}
+  if(ok){const nv=[q.x-st.p[0],q.y-st.p[1]];st.v=[.6*nv[0]+.4*st.v[0],.6*nv[1]+.4*st.v[1]];st.p=[q.x,q.y];}
+  else{st.p=pr;st.v=[st.v[0]*.5,st.v[1]*.5];}
+  return [st.p[0],st.p[1],ok?1:0];}
+function mkStart(){
+  if(!TRK.blob)return;trkPause();const k=trkFrame();TRK.mkFix=null;
+  TRK.mkPick={k,i:0,pts:{}};$('#trk-stage').style.cursor='crosshair';$('#trk-mk-skip').style.display='';$('#trk-mk-done').style.display='';mkAsk();trkOverlay();}
+function mkAsk(){const P=TRK.mkPick;if(!P)return;
+  if(P.i>=MK_KEYS.length)return mkPickEnd();
+  mkMsg(W(`Fotograma ${P.k+1}: haz clic en la pegatina del ${mkLab(MK_KEYS[P.i][0]).toLowerCase()} (o «Saltar» si no lleva).`,`Frame ${P.k+1}: click the ${mkLab(MK_KEYS[P.i][0]).toLowerCase()} sticker (or "Skip" if there is none).`));}
+function mkPickEnd(){const P=TRK.mkPick;TRK.mkPick=null;$('#trk-stage').style.cursor='';$('#trk-mk-skip').style.display='none';$('#trk-mk-done').style.display='none';
+  const keys=Object.keys(P.pts);if(!keys.length){mkMsg('');trkOverlay();return;}
+  TRK.mk={k0:P.k,pts:P.pts,pos:null};$('#trk-mk-run').disabled=false;
+  const tex=keys.filter(k=>P.pts[k].mode==='tex').map(mkLab);
+  mkMsg(W(`${keys.length} puntos marcados. Pulsa «Seguir marcadores».`,`${keys.length} points marked. Press "Track markers".`)+(tex.length?W(` Sin pegatina visible (se sigue la textura): ${tex.join(', ')}.`,` No visible sticker (texture is tracked): ${tex.join(', ')}.`):''));trkOverlay();}
+function mkImgXY(e){const r=$('#trk-stage').getBoundingClientRect(),s=Math.min(r.width/TRK.W,r.height/TRK.H),ox=(r.width-TRK.W*s)/2,oy=(r.height-TRK.H*s)/2;
+  return [(e.clientX-r.left-ox)/s,(e.clientY-r.top-oy)/s];}
+async function mkClick(e){
+  if(!TRK.mkPick&&!TRK.mkFix)return;if(e.button!==0)return;e.preventDefault();const [x,y]=mkImgXY(e);if(x<0||y<0||x>TRK.W||y>TRK.H)return;
+  const g=mkCtx(),m=mkInit(g,x,y);
+  if(TRK.mkPick){const P=TRK.mkPick;if(trkFrame()!==P.k)await trkGo(P.k);P.pts[MK_KEYS[P.i][0]]=m;P.i++;mkAsk();trkOverlay();return;}
+  const key=TRK.mkFix;TRK.mkFix=null;$('#trk-stage').style.cursor='';$('#trk-mk-fix').value='';await mkTrack([key],trkFrame(),m);}
+async function mkTrack(keys,k0,fix){   // sigue los puntos desde k0 (hacia delante y, si es el seguimiento completo, también hacia atrás)
+  const n=Math.max(1,Math.round(TRK.dur*TRK.fps)),M=TRK.mk;if(!M)return;
+  if(!M.pos){M.pos={};M.ok={};}
+  if(fix){M.pts[keys[0]]=Object.assign(fix,{k:k0});}
+  keys.forEach(k=>{M.pts[k].k=M.pts[k].k??k0;delete M.pts[k].L0;if(!M.pos[k]){M.pos[k]=new Float32Array(2*n).fill(NaN);M.ok[k]=new Uint8Array(n);}const m=M.pts[k];M.pos[k][2*k0]=m.x;M.pos[k][2*k0+1]=m.y;M.ok[k][k0]=1;});
+  trkPause();TRK.cancel=false;['#trk-mk-run','#trk-mk-start','#trk-run'].forEach(s=>$(s).disabled=true);$('#trk-stop').style.display='';const t0=performance.now();
+  const dirs=fix?[1]:[1,-1];
+  try{for(const d of dirs){const st={};keys.forEach(k=>st[k]={p:[M.pts[k].x,M.pts[k].y],v:[0,0]});
+      for(let k=k0+d;k>=0&&k<n&&!TRK.cancel;k+=d){const g=await mkFrame(k);
+        const cur={};Object.keys(M.pos).forEach(key=>{if(!keys.includes(key)&&M.ok[key][k])cur[key]=[M.pos[key][2*k],M.pos[key][2*k+1]];});
+        keys.forEach(key=>{const pa=MK_PARENT[key],m=M.pts[key];let cn=null;
+          if(pa&&cur[pa]&&M.pts[pa]&&m.L0==null){const P0=[M.pos[pa][2*m.k],M.pos[pa][2*m.k+1]];if(isFinite(P0[0]))m.L0=Math.hypot(m.x-P0[0],m.y-P0[1]);}
+          if(pa&&cur[pa]&&m.L0>0)cn={c:cur[pa],L:m.L0,tol:.15};
+          const r=mkStep(g,st[key],m,cn);if(r[2])cur[key]=[r[0],r[1]];M.pos[key][2*k]=r[0];M.pos[key][2*k+1]=r[1];M.ok[key][k]=r[2];});
+        if(k%5===0){trkProg(W(`Siguiendo marcadores… ${k+1}/${n}`,`Tracking markers… ${k+1}/${n}`));await new Promise(r=>setTimeout(r,0));}}}}
+  finally{['#trk-mk-run','#trk-mk-start','#trk-run'].forEach(s=>$(s).disabled=!TRK.blob);$('#trk-stop').style.display='none';}
+  if(TRK.cancel){trkProg(W('Parado.','Stopped.'));return;}
+  const lost=Object.keys(M.pos).map(k=>{let c=0;for(const v of M.ok[k])if(!v)c++;return c?`${mkLab(k)} ${c}`:null;}).filter(Boolean);
+  trkProg(W(`Hecho en ${fmt((performance.now()-t0)/1000,1)} s.`,`Done in ${fmt((performance.now()-t0)/1000,1)} s.`));
+  mkMsg(lost.length?W(`Fotogramas en que se perdió la pegatina: ${lost.join(' · ')} (de ${n}). En huecos cortos se estima; en los largos se usa MediaPipe si lo has pasado, o no se calcula ese ángulo. Revisa y corrige si hace falta.`,`Frames where the sticker was lost: ${lost.join(' · ')} (of ${n}). Short gaps are estimated; long ones use MediaPipe if you ran it, otherwise that angle is not computed. Check and correct if needed.`)
+    :W('Todos los marcadores seguidos en todos los fotogramas. Revisa el vídeo y corrige si ves algún punto desplazado.','All markers tracked in every frame. Check the video and correct any point that drifts.'));
+  mkFixList();mkBuild();await trkGo(k0);}
+function mkFixList(){const s=$('#trk-mk-fix');if(!s)return;const ks=TRK.mk&&TRK.mk.pos?Object.keys(TRK.mk.pos):[];s.style.display=ks.length?'':'none';
+  s.innerHTML=`<option value="">${esc(W('Corregir un punto…','Correct a point…'))}</option>`+ks.map(k=>`<option value="${k}">${esc(mkLab(k))}</option>`).join('');}
+function mkMpSide(fr){const sd=$('#trk-side').value;if(sd==='L'||sd==='R')return sd;let l=0,r=0;fr.forEach(f=>{if(!f)return;['troc','rodilla','tobillo','talon','puntera'].forEach(k=>{l+=f[k+'L'][2];r+=f[k+'R'][2];});});return l>=r?'L':'R';}
+function mkBuild(){   // une marcadores y (si lo hay) MediaPipe en el mismo formato que el seguimiento automático
+  const M=TRK.mk;if(!M||!M.pos)return;const n=Math.max(1,Math.round(TRK.dur*TRK.fps)),mp=TRK.mpFrames&&TRK.mpFrames.length===n?TRK.mpFrames:null,ms=mp?mkMpSide(mp):'L';
+  const frames=new Array(n).fill(null),GAP=Math.max(3,Math.round(TRK.fps*.08)),use={};
+  Object.keys(M.pos).forEach(key=>{const ok=M.ok[key],u=new Uint8Array(n);   // huecos cortos: la estimación vale; largos: MediaPipe o nada
+    for(let k=0;k<n;){if(ok[k]){u[k]=1;k++;continue;}let e=k;while(e<n&&!ok[e])e++;if(e-k<=GAP&&k>0&&e<n)for(let j=k;j<e;j++)u[j]=1;k=e;}use[key]=u;});
+  for(let k=0;k<n;k++){const f={};let any=false;
+    Object.keys(MP_IDX).forEach(key=>{let p=null;const A=M.pos[key];
+      if(A&&use[key][k]&&isFinite(A[2*k]))p=[A[2*k]/TRK.W,A[2*k+1]/TRK.H,M.ok[key][k]?1:.5];else if(mp&&mp[k])p=mp[k][key+ms];
+      if(p){f[key+'L']=p;f[key+'R']=p;any=true;}});
+    frames[k]=any?f:null;}
+  TRK.res={model:'markers'+(mp?'+mp':''),side:'L',frames,mk:true};trkAnalyse();
+  if(TRK.driveId&&GD.ok)trkSaveRes().catch(()=>{});}
+function mkDraw(g,Q,dpr){   // anillos de las pegatinas (amarillo = seguida, rojo = perdida y estimada)
+  if(TRK.mkPick){const P=TRK.mkPick;Object.entries(P.pts).forEach(([k,m])=>{const q=Q([m.x,m.y]);g.strokeStyle=m.mode==='tex'?'#38bdf8':'#facc15';g.lineWidth=2*dpr;g.beginPath();g.arc(q[0],q[1],8*dpr,0,7);g.stroke();
+      g.font=`600 ${11*dpr}px Roboto, Arial`;g.fillStyle='#facc15';g.fillText(mkLab(k),q[0]+10*dpr,q[1]-8*dpr);});return;}
+  const M=TRK.mk;if(!M||!M.pos||!$('#trk-showov').checked)return;const k=trkFrame();
+  Object.keys(M.pos).forEach(key=>{const A=M.pos[key];if(!isFinite(A[2*k]))return;const q=Q([A[2*k],A[2*k+1]]);g.strokeStyle=M.ok[key][k]?'#facc15':'#ef4444';g.lineWidth=1.6*dpr;g.beginPath();g.arc(q[0],q[1],7*dpr,0,7);g.stroke();});}
+function mkReset(){TRK.mk=null;TRK.mkPick=null;TRK.mkFix=null;TRK.mpFrames=null;const r=$('#trk-mk-run');if(r)r.disabled=true;['#trk-mk-skip','#trk-mk-done'].forEach(s=>{const e=$(s);if(e)e.style.display='none';});mkFixList();mkMsg('');}
+function bindMarkers(){
+  $('#trk-stage').addEventListener('pointerdown',mkClick);
+  $('#trk-mk-start').onclick=mkStart;
+  $('#trk-mk-skip').onclick=()=>{const P=TRK.mkPick;if(!P)return;P.i++;mkAsk();};
+  $('#trk-mk-done').onclick=()=>{if(TRK.mkPick)mkPickEnd();};
+  $('#trk-mk-run').onclick=()=>{const M=TRK.mk;if(!M)return;M.pos=null;mkTrack(Object.keys(M.pts),M.k0);};
+  $('#trk-mk-fix').onchange=e=>{const k=e.target.value;if(!k)return;trkPause();TRK.mkFix=k;$('#trk-stage').style.cursor='crosshair';
+    mkMsg(W(`Haz clic en la posición correcta del ${mkLab(k).toLowerCase()} en este fotograma: se volverá a seguir desde aquí hacia delante.`,`Click the correct position of the ${mkLab(k).toLowerCase()} on this frame: it will be tracked again from here onwards.`));};
+}
 function trkShow(){trkLang();trkSlots();trkList();trkDevices();trkOverlay();}
 function bindTrack(){
   $('#trk-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)trkLoad(f,f.name,0,null);};
@@ -3145,7 +3277,7 @@ function bindTrack(){
   document.addEventListener('keydown',e=>{if(!$('#v-track').classList.contains('on')||!TRK.blob)return;const tag=(e.target.tagName||'');if(tag==='INPUT'&&e.target.type!=='range'||tag==='TEXTAREA'||tag==='SELECT')return;
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();trkGo(trkFrame()+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?10:1));}
     else if((e.key===' '||e.code==='Space')&&tag!=='BUTTON'){e.preventDefault();trkPlay();}});
-  trkLang();trkEnable(false);
+  bindMarkers();trkLang();trkEnable(false);
 }
 
 async function init(){
