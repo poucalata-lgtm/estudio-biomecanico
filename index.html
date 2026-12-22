@@ -914,7 +914,9 @@ const DB={
    UTILIDADES
    ==================================================================== */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// solo se aceptan como imagen fotos reales (data:image en base64, blob: o https sin caracteres raros): un archivo de caso manipulado no puede colar código
+const safeImg=u=>{u=String(u||'');return /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+\/=\s]*$/i.test(u)||/^(blob:)?https:\/\/[^\s"'<>()\\]+$/i.test(u)?u:'';};
 function num(v){if(v===undefined||v===null)return null;const s=String(v).trim().replace(',', '.');if(s==='')return null;
   const m=s.match(/^(-?\d+(?:\.\d+)?)\s*[-–a]\s*(-?\d+(?:\.\d+)?)$/); if(m) return (parseFloat(m[1])+parseFloat(m[2]))/2;
   const n=parseFloat(s);return isNaN(n)?null:n;}
@@ -1188,7 +1190,7 @@ function renderImgs(){
   ['ini','mid','fin'].forEach(ph=>{
   const box=$('#imgs-'+ph); if(!box) return;
   box.innerHTML=CUR.imgs.map((im,i)=>imgPhase(im)!==ph?'':`<div class="slot">
-     <div class="ph ${im.src?'has':''}" data-i="${i}" style="${im.src?`background-image:url(${im.src})`:''}">Clic para añadir imagen</div>
+     <div class="ph ${im.src?'has':''}" data-i="${i}" style="${safeImg(im.src)?`background-image:url(${safeImg(im.src)})`:''}">Clic para añadir imagen</div>
      <div class="row tools"><button class="btn sm" data-cam="${i}" title="Capturar desde la cámara">📷 Cámara</button><button class="btn sm" data-vid="${i}" title="Sacar un fotograma de un vídeo">🎞 Vídeo</button><button class="btn sm" data-ang="${i}" title="Medir ángulos sobre la imagen" ${im.src?'':'disabled'}>📐 Ángulos${annCount(im)?' ('+annCount(im)+')':''}</button></div>
      <div class="row"><input type="text" value="${esc(im.cap)}" data-cap="${i}" placeholder="Pie de imagen" style="flex:1">
      <button class="btn sm danger" data-rm="${i}" title="Quitar">✕</button></div></div>`).join('');
@@ -1313,7 +1315,7 @@ function renderReport(){setTimeout(renderRepTools2,0);
     <div class="r-top"><span>${esc(TL(S.report_title))}</span><span class="rb">${esc(TL(S.header_right))}</span></div>
     <div class="r-name">${esc(REP_ANON?(bioCode(v)||T('Código del ciclista')):(v.nombre||T('Nombre del ciclista')))}</div>
     <div class="r-date">${esc(fecha)}</div>
-    <div class="r-logo">${logo?`<img src="${logo}" alt="">`:''}</div>
+    <div class="r-logo">${safeImg(logo)?`<img src="${safeImg(logo)}" alt="">`:''}</div>
     <div class="r-cols">
       <div>
         <div class="r-bar">Ciclista</div>
@@ -1352,7 +1354,7 @@ function renderReport(){setTimeout(renderRepTools2,0);
     ${block('Resumen de modificaciones realizadas',mods)}
     ${block('Recomendaciones',[para(TL(v.rec_txt)),v.ej_txt?`<p style="margin-top:2mm">${esc(v.ej_txt).replace(/\n/g,'<br>')}</p>`:'',prestHTML(v)])}
     `}
-    ${pairs.length?`<div class="pb"></div><div class="r-bar big">Imágenes</div><div class="r-pairs">${pairs.map(({p:pr,m})=>`<div class="r-pair">${pr.map(i=>i?`<div class="r-img"><div class="r-bar">${esc(T(i.cap))}${m==='c'?W(' · sin marcadores',' · without markers'):m==='a'?W(' · con marcadores',' · with markers'):''}</div><img src="${repImg(i,m)}"${repAnn(m)&&i.ann&&i.base?` data-ri="${CUR.imgs.indexOf(i)}"`:''}${repFlip(i,m)?' style="transform:scaleX(-1)"':''}></div>`:'<div></div>').join('')}</div>`).join('')}</div>`:''}
+    ${pairs.length?`<div class="pb"></div><div class="r-bar big">Imágenes</div><div class="r-pairs">${pairs.map(({p:pr,m})=>`<div class="r-pair">${pr.map(i=>i?`<div class="r-img"><div class="r-bar">${esc(T(i.cap))}${m==='c'?W(' · sin marcadores',' · without markers'):m==='a'?W(' · con marcadores',' · with markers'):''}</div><img src="${safeImg(repImg(i,m))}"${repAnn(m)&&i.ann&&i.base?` data-ri="${CUR.imgs.indexOf(i)}"`:''}${repFlip(i,m)?' style="transform:scaleX(-1)"':''}></div>`:'<div></div>').join('')}</div>`).join('')}</div>`:''}
     <div class="r-foot">${esc(TL(S.footer))}</div>
     <div class="r-ref">Ref. ${esc(CUR.id)}</div>
   </div>`;
@@ -1621,7 +1623,7 @@ async function renderList(){
     <td>${esc((c.v.motivo_txt||'').slice(0,50))}</td>
     <td>${segOK?'<span class="pill ok">hecho</span>':'<span class="pill w">pendiente</span>'}</td>
     <td>${!c.v.consent?'<span class="pill">sin consent.</span>':xlOK?'<span class="pill ok">al día</span>':c.xl?'<span class="pill w">desactualizado</span>':'<span class="pill w">no registrado</span>'}</td>
-    <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-open="${c.id}">Abrir</button> <button class="btn sm" data-exp="${c.id}">.json</button> <button class="btn sm danger" data-del="${c.id}">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7" style="color:var(--muted)">Sin casos todavía.</td></tr>'}</tbody>`;
+    <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-open="${esc(c.id)}">Abrir</button> <button class="btn sm" data-exp="${esc(c.id)}">.json</button> <button class="btn sm danger" data-del="${esc(c.id)}">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7" style="color:var(--muted)">Sin casos todavía.</td></tr>'}</tbody>`;
   $$('#list [data-open]').forEach(b=>b.onclick=()=>openCase(b.dataset.open));
   $$('#list [data-exp]').forEach(b=>b.onclick=async()=>{const c=await DB.get('cases',b.dataset.exp);dlJSON([c],`${c.id}.json`);});
   $$('#list [data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Borrar este caso de este ordenador? (No se borra del Excel)'))return;await DB.del('cases',b.dataset.del);renderList();});
@@ -1913,7 +1915,7 @@ function renderDriveList(){
     .filter(r=>!q||r.nombre.toLowerCase().includes(q)||r.bio.toLowerCase().includes(q)||r.cid.toLowerCase().includes(q)||(r.p.tecnico||'').toLowerCase().includes(q))
     .sort((a,b)=>(b.p.fecha||'').localeCompare(a.p.fecha||'')||b.f.modifiedTime.localeCompare(a.f.modifiedTime));
   t.innerHTML=`<thead><tr><th>Fecha</th><th>Ciclista</th><th>Técnico</th><th>Seguimiento</th><th>Última modificación</th><th></th></tr></thead><tbody>${
-    rows.map(r=>`<tr data-drow="${r.f.id}" style="cursor:pointer${CUR&&r.cid===CUR.id?';background:#f3f8ff':''}"><td>${esc(r.p.fecha||'')}</td>
+    rows.map(r=>`<tr data-drow="${esc(r.f.id)}" style="cursor:pointer${CUR&&r.cid===CUR.id?';background:#f3f8ff':''}"><td>${esc(r.p.fecha||'')}</td>
       <td><b>${esc(r.pila)}</b> <span style="font-variant-numeric:tabular-nums;color:var(--muted)">${esc(r.bio)}</span>${r.p.modo==='simple'?' <span class="pill">simplificada</span>':''}<br><small style="color:var(--muted);font-variant-numeric:tabular-nums">${esc(r.cid)}</small></td>
       <td>${esc(r.p.tecnico||'')}</td>
       <td>${r.p.seg==='1'?'<span class="pill ok">hecho</span>':'<span class="pill w">pendiente</span>'}</td>
