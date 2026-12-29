@@ -188,6 +188,11 @@ table.list tr:hover td{background:#fafcff}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2430;color:#fff;padding:10px 16px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .2s;z-index:60;max-width:92vw}
 #toast.on{opacity:1}
 #toast.err{background:var(--bad)}
+.prest-cal{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.prest-cal .ok{color:#15803d;font-weight:600}.prest-cal .wn{color:#b45309;font-weight:600}
+.prest-cal a{color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline}
+#cal-bar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2430;color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;z-index:61;display:none;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:92vw}
+#cal-bar.on{display:flex}#cal-bar .btn{white-space:nowrap}
 
 /* =================== INFORME =================== */
 .repwrap{padding:24px 0 80px;display:flex;flex-direction:column;align-items:center;gap:10px}
@@ -496,6 +501,7 @@ body.pdfcap .repwrap{display:block;padding:0}
 </div>
 
 <div id="toast"></div>
+<div id="cal-bar" data-notr><span id="cal-bar-t"></span><button class="btn sm pri" id="cal-bar-add">📅 Añadir al calendario</button><button class="btn sm" id="cal-bar-no">Ahora no</button></div>
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="vidpick" accept="image/*,video/*,.mp4,.mov,.avi,.mkv" hidden>
 
@@ -1153,6 +1159,38 @@ function prestFill(){if(!CUR||!CUR.v.prestado)return;const v=CUR.v,set=(k,d)=>{v
   if(!old||(old.length<40&&!/prestad/i.test(old)))set('prest_msg',PREST_MSG);
   if((v.prest_txt||'').trim()===PREST_EJ)set('prest_txt','');   // el ejemplo va en el título; el recuadro queda vacío
   if(!v.prest_estado)set('prest_estado','PEND');}
+/* ---------- Material prestado → Google Calendar ----------
+   Abre en Google Calendar (cuenta /u/0/) el evento de todo el día ya relleno; solo hay que pulsar Guardar allí.
+   La ficha guarda la firma del evento (título + día) para no duplicarlo; si cambia el material o la fecha, avisa. */
+function calEv(v){
+  if(!v||!v.prestado||!/^\d{4}-\d{2}-\d{2}$/.test(v.prest_fecha||''))return null;
+  const nom=((v.nombre||'').trim().split(/\s+/)[0]||'CLIENTE').toLocaleUpperCase('es-ES');
+  const txt=(v.prest_txt||'').trim(),mat=(txt.split('\n')[0].split(' · ')[0].trim())||'Material prestado';   // título: el material sin el precio
+  const title=`${nom} - ${mat} (devolución o pago)`,p=n=>String(n).padStart(2,'0');
+  const [y,m,d]=v.prest_fecha.split('-').map(Number),nx=new Date(Date.UTC(y,m-1,d+1));
+  const d1=`${y}${p(m)}${p(d)}`,d2=`${nx.getUTCFullYear()}${p(nx.getUTCMonth()+1)}${p(nx.getUTCDate())}`,fes=`${p(d)}/${p(m)}/${y}`;
+  const est={PEND:'Pendiente',DEV:'Devuelto',ABON:'Abonado / comprado'}[v.prest_estado]||'Sin indicar';
+  const det=`Material prestado: ${txt||'—'}\nEstado del préstamo: ${est}\nFecha de devolución o pago: ${fes}`;
+  return {title,fes,sig:title+'|'+d1,url:`https://calendar.google.com/calendar/u/0/r/eventedit?text=${encodeURIComponent(title)}&dates=${d1}/${d2}&ctz=Europe/Madrid&details=${encodeURIComponent(det)}`};}
+function calMark(ev){if(!CUR)return;const was=DIRTY;CUR.v.cal_sig=ev?ev.sig:'';CUR.v.cal_at=ev?new Date().toISOString():'';setDirty(true);scheduleDraft();calSync();
+  if(!was)saveCase(true);}   // si no había otros cambios, se guarda la marca sin preguntar
+function calOpen(ev){window.open(ev.url,'_blank','noopener');calMark(ev);toast(W('Revisa el evento y pulsa Guardar en Google Calendar.','Check the event and press Save in Google Calendar.'));}
+function calSync(){
+  if(!CUR)return;const f=document.querySelector('#form [data-k="prest_fecha"]');const fw=f&&f.closest('.f');if(!fw)return;
+  let box=fw.parentNode.querySelector('.prest-cal');if(!box){box=document.createElement('div');box.className='f w3 prest-cal';box.dataset.notr='';fw.after(box);}
+  const v=CUR.v,ev=calEv(v);box.style.display=v.prestado?'':'none';if(!v.prestado)return;
+  if(!ev){box.innerHTML=`<span class="note" style="margin:0">${esc(W('Pon la fecha de devolución o pago para poder añadirlo a Google Calendar.','Enter the return or payment date to add it to Google Calendar.'))}</span>`;return;}
+  if(v.cal_sig===ev.sig){box.innerHTML=`<span class="ok">✓ ${esc(W('Añadido al calendario','Added to the calendar'))}</span><span>${esc(ev.title)} · ${esc(ev.fes)}</span><a data-cal="open">${esc(W('Abrirlo otra vez','Open it again'))}</a><a data-cal="unmark">${esc(W('Desmarcar','Unmark'))}</a>`;}
+  else box.innerHTML=(v.cal_sig?`<span class="wn">⚠ ${esc(W('Ya añadiste un evento, pero ha cambiado el material, el nombre o la fecha: añade el nuevo y borra el anterior en Calendar.','You already added an event, but the item, name or date changed: add the new one and delete the old one in Calendar.'))}</span>`:'')+
+    `<button type="button" class="btn sm" data-cal="add">📅 ${esc(W('Añadir al calendario','Add to calendar'))}</button><span style="color:var(--muted)">${esc(ev.title)} · ${esc(ev.fes)}</span><a data-cal="mark">${esc(W('Ya está en el calendario (marcar sin abrir)','Already in the calendar (mark without opening)'))}</a>`;
+  box.querySelectorAll('[data-cal]').forEach(b=>b.onclick=e=>{e.preventDefault();const a=b.dataset.cal,e2=calEv(CUR.v);if(!e2)return;
+    if(a==='add')calOpen(e2);else if(a==='open')window.open(e2.url,'_blank','noopener');else if(a==='mark')calMark(e2);else if(a==='unmark')calMark(null);});}
+function calAfterSave(){   // al guardar: si hay un préstamo pendiente con fecha y aún no está en el calendario, se ofrece añadirlo
+  const bar=$('#cal-bar');if(!bar||!CUR)return;const v=CUR.v,ev=calEv(v);
+  if(!ev||v.cal_sig===ev.sig||(v.prest_estado&&v.prest_estado!=='PEND')){bar.classList.remove('on');return;}
+  $('#cal-bar-t').textContent=W(`Material prestado hasta el ${ev.fes}:`,`Item on loan until ${ev.fes}:`);bar.classList.add('on');
+  $('#cal-bar-add').onclick=()=>{bar.classList.remove('on');const e2=calEv(CUR.v);if(e2)calOpen(e2);};$('#cal-bar-no').onclick=()=>bar.classList.remove('on');
+  clearTimeout(bar._h);bar._h=setTimeout(()=>bar.classList.remove('on'),20000);}
 function consSync(){const cb=document.querySelector('input[data-k="consent"]');if(!cb)return;document.querySelectorAll('input[name="cons-r"]').forEach(r=>r.checked=(r.value==='1')===cb.checked&&(cb.checked||cb.dataset.touched==='1'||true));}
 function renderForm(){setTimeout(consSync,0);setTimeout(prestFill,0);
   const toc=[],out=[];
@@ -1227,6 +1265,7 @@ function antroWarn(){
 }
 function refreshCalc(){
   $$('#form [data-dep]').forEach(el=>{el.style.display=String(CUR.v[el.dataset.dep])===el.dataset.depv?'':'none';});
+  calSync();
   antroWarn();
   $$('[data-calc]').forEach(el=>{const k=el.dataset.calc,r=CALCS[k](CUR.v);el.value=r===null?'':typeof r==='string'?r:fmt(r,k.startsWith('ratio')?3:k.startsWith('wkg')?2:1);});
   MEAS.forEach(([c])=>{const td=$(`[data-md="${c}"]`);if(td)td.innerHTML=dspan(delta(c));const sh=$(`[data-show="m_${c}_pre"]`);if(sh)sh.textContent=num(CUR.v[`m_${c}_pre`])===null?'':fmt(num(CUR.v[`m_${c}_pre`]),2);});
@@ -1699,11 +1738,11 @@ async function saveCase(silent){
   await DB.put('cases',CUR); await DB.put('kv',null,'draft'); await DB.put('kv',CUR.id,'last');
   if(GD.ok){
     const b=$('#b-save'); b.disabled=true; b.textContent='Guardando…';
-    try{ const done=await driveSaveCase(CUR); setDirty(!done); if(done&&!silent) toast('Estudio guardado en Drive ✓'); if(!done) toast('No se ha guardado en Drive (solo en este navegador)',1); renderList(); return done; }
+    try{ const done=await driveSaveCase(CUR); setDirty(!done); if(done&&!silent) toast('Estudio guardado en Drive ✓'); if(!silent)setTimeout(calAfterSave,400); if(!done) toast('No se ha guardado en Drive (solo en este navegador)',1); renderList(); return done; }
     catch(e){ setDirty(true); toast('Guardado en este navegador, pero NO en Drive: '+e.message,1); renderList(); return false; }
     finally{ b.disabled=false; b.textContent='Guardar'; }
   }
-  setDirty(false); if(!silent) toast(GD.available?'Guardado en este navegador (Drive no conectado)':'Estudio guardado en este navegador'); renderList(); return true;
+  setDirty(false); if(!silent){toast(GD.available?'Guardado en este navegador (Drive no conectado)':'Estudio guardado en este navegador');setTimeout(calAfterSave,400);} renderList(); return true;
 }
 async function openCase(id){
   if(DIRTY&&!confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
