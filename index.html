@@ -1329,15 +1329,38 @@ function renderImgs(){
      <div class="ph ${im.src?'has':''}" data-i="${i}" style="${safeImg(im.src)?`background-image:url(${safeImg(im.src)})`:''}">Clic para añadir imagen</div>
      <div class="row tools"><button class="btn sm" data-cam="${i}" title="Capturar desde la cámara">📷 Cámara</button><button class="btn sm" data-vid="${i}" title="Subir una foto o un vídeo (del vídeo eliges el fotograma)">📎 Adjuntar</button><button class="btn sm" data-ang="${i}" title="Medir ángulos sobre la imagen" ${im.src?'':'disabled'}>📐 Ángulos${annCount(im)?' ('+annCount(im)+')':''}</button></div>
      <div class="row"><input type="text" value="${esc(im.cap)}" data-cap="${i}" placeholder="Pie de imagen" style="flex:1">
-     <button class="btn sm danger" data-rm="${i}" title="Quitar">✕</button></div></div>`).join('');
+     <button class="btn sm danger" data-rm="${i}" title="Quitar">✕</button></div>${ph==='mid'?`<div class="row"><select data-tofin="${i}" ${im.src?'':'disabled'} title="Copia esta toma a las capturas finales para no tener que repetirla" style="flex:1;height:32px;border:1px solid #d0d7e2;border-radius:8px;padding:0 8px;background:#fff;font:inherit;font-size:13px;color:inherit">
+       <option value="">Usar como toma final…</option><option value="180">→ como 180 final</option><option value="90">→ como 90 final</option><option value="pair">→ esta pareja (180 + 90) como finales</option></select></div>`:''}</div>`).join('');
   box.querySelectorAll('.ph').forEach(p=>p.onclick=()=>{imgTarget=+p.dataset.i;$('#imgpick').value='';$('#imgpick').click();});
   box.querySelectorAll('[data-cap]').forEach(p=>p.oninput=()=>{CUR.imgs[+p.dataset.cap].cap=p.value;setDirty(true);scheduleDraft();});
   box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const i=+b.dataset.rm; if(CUR.imgs[i].src){CUR.imgs[i].src='';CUR.imgs[i].did=null;delete CUR.imgs[i].base;delete CUR.imgs[i].ann;} else CUR.imgs.splice(i,1); renderImgs(); setDirty(true);});
   box.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>camOpen(+b.dataset.cam));
   box.querySelectorAll('[data-vid]').forEach(b=>b.onclick=()=>vidOpen(+b.dataset.vid));
   box.querySelectorAll('[data-ang]').forEach(b=>b.onclick=()=>angOpen(+b.dataset.ang));
+  box.querySelectorAll('[data-tofin]').forEach(sel=>sel.onchange=()=>{const v=sel.value;sel.value='';if(v)midToFinal(+sel.dataset.tofin,v);});
   });
 }
+// Una toma intermedia que ya vale como final se copia a la captura final (imagen, imagen base y medidas de 📐 Ángulos)
+function finSlot(kind){const f=CUR.imgs.map((im,i)=>[im,i]).filter(([im])=>imgPhase(im)==='fin');
+  const re=new RegExp('^\\s*'+kind+'\\b');const m=f.find(([im])=>re.test(im.cap||''));if(m)return m[1];
+  const k=kind==='180'?0:1;if(f[k])return f[k][1];   // por orden: 180 final, 90 final
+  CUR.imgs.push({cap:kind+' final',src:'',ph:'fin'});return CUR.imgs.length-1;}
+function midKind(im){const c=im.cap||'';return /^\s*90\b/.test(c)?'90':/^\s*180\b/.test(c)?'180':null;}
+function midToFinal(i,v){
+  const src=CUR.imgs[i];if(!src||!src.src)return;
+  let pairs;
+  if(v==='pair'){const g=src.g||0,grp=CUR.imgs.filter(im=>imgPhase(im)==='mid'&&(im.g||0)===g&&im.src);
+    pairs=['180','90'].map(k=>[grp.find(im=>midKind(im)===k),k]).filter(p=>p[0]);
+    if(!pairs.length){const k=midKind(src)||'180';pairs=[[src,k]];}}
+  else pairs=[[src,v]];
+  const tgt=pairs.map(([im,k])=>[im,k,finSlot(k)]);
+  const busy=tgt.filter(([,,j])=>CUR.imgs[j].src).map(([,k])=>k+' final');
+  if(busy.length&&!confirm(`Ya hay imagen en ${busy.join(' y ')}. ¿Sustituirla por la toma intermedia?`))return;
+  tgt.forEach(([im,k,j])=>{const d=CUR.imgs[j];d.src=im.src;d.did=null;
+    if(im.base)d.base=im.base;else delete d.base;
+    if(im.ann)d.ann=JSON.parse(JSON.stringify(im.ann));else delete d.ann;});
+  renderImgs();setDirty(true);scheduleDraft();
+  toast(`Copiada como ${tgt.map(([,k])=>k+' final').join(' y ')}${tgt.some(([im])=>annCount(im))?' (con sus medidas)':''}`);}
 function downscale(file,max=1400){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
   const s=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
   c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.86));};im.onerror=rej;im.src=r.result;};r.onerror=rej;r.readAsDataURL(file);});}
