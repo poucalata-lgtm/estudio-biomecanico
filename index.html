@@ -294,6 +294,7 @@ body.pdfcap .repwrap{display:block;padding:0}
   <div class="repwrap">
     <div class="reptools">
       <button class="btn pri" id="b-pdf">⬇ Descargar PDF</button>
+      <button class="btn" id="b-wa">📲 Enviar por WhatsApp</button>
       <button class="btn" onclick="window.print()">Imprimir</button>
       <label class="btn"><input type="checkbox" id="opt-retul"> Incluir tabla de ángulos dinámicos</label>
       <label class="btn"><input type="checkbox" id="opt-meas"> Incluir tabla de medidas</label>
@@ -594,7 +595,7 @@ const I18N_RX=[
  [/^Índice córmico (.+) % fuera del rango habitual \(≈ 48-55 %\): revisa altura de pie, altura sentado y banco\.$/,'Cormic index $1 % outside the usual range (≈ 48-55 %): check standing height, seated height and bench.'],
  [/^Ref\. (.+)$/,'Ref. $1'],
 ];
-const I18N_FIX={'elegir fotogramas':'choose frames','Elegir otro vídeo':'Choose another video','Otra persona':'Someone else'};
+const I18N_FIX={'📲 Enviar por WhatsApp':'📲 Send via WhatsApp','elegir fotogramas':'choose frames','Elegir otro vídeo':'Choose another video','Otra persona':'Someone else'};
 function T(s){
   if(LANG!=='en'||s==null)return s;s=String(s);const k=s.trim();if(!k)return s;
   let r=I18N[k]??I18N_FIX[k];
@@ -1394,13 +1395,32 @@ async function downloadPDF(){
   }catch(e){console.error(e);toast('Error al generar el PDF: '+e.message,1);}
   finally{REP_ANON=false;renderReport();$('#report').classList.remove('pdfmode');document.body.classList.remove('pdfcap');btn.disabled=false;btn.textContent=old;}
 }
+/* ---------- Enviar el informe por WhatsApp ----------
+   Abre la app de escritorio de WhatsApp en el chat del ciclista con un mensaje ya escrito y descarga el PDF a la vez:
+   WhatsApp no deja adjuntar archivos desde un enlace, así que el PDF se arrastra al chat (o 📎 → Documento). */
+function waPhone(t){let d=String(t||'').replace(/[^\d+]/g,'');if(!d)return '';if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(/^[6789]\d{8}$/.test(d))d='34'+d;   // móvil español sin prefijo
+  return d.replace(/\D/g,'');}
+function waText(){const v=CUR.v,nom=((v.nombre||'').trim().split(/\s+/)[0])||'';
+  const mods=MODS.map(([c,l])=>{const t=(modText(c,LANG)||'').trim();return t&&!/^(sin cambios|no se modifica|igual|no changes?|unchanged)\.?$/i.test(t)?`• ${LANG==='en'?T(l):l}: ${t}`:null;}).filter(Boolean);
+  const ej=(v.ej_txt||'').split('\n').map(x=>x.trim()).filter(Boolean).map(x=>'• '+x.replace(/^[*\-•]\s*/,''));
+  return [W(`¡Hola${nom?' '+nom:''}! 👋`,`Hi${nom?' '+nom:''}! 👋`),W('Aquí tienes el informe de tu estudio biomecánico de hoy (te lo adjunto en PDF).','Here is the report of your bike fit today (attached as a PDF).'),
+    mods.length?W('Resumen de lo que hemos hecho:','Summary of what we did:')+'\n'+mods.join('\n'):'',
+    ej.length?W('Ejercicios recomendados:','Recommended exercises:')+'\n'+ej.join('\n'):'',
+    W('Dale una leída con calma y cualquier pregunta me dices.','Have a read and let me know if you have any questions.'),W('¡Gracias!','Thanks!')].filter(Boolean).join('\n\n');}
+async function sendWhatsApp(){
+  if(!CUR)return;const ph=waPhone(CUR.v.telefono);
+  const url=`whatsapp://send?${ph?'phone='+ph+'&':''}text=${encodeURIComponent(waText())}`;
+  const a=document.createElement('a');a.href=url;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();   // primero WhatsApp (necesita el clic), luego el PDF
+  toast(ph?W('Se abre WhatsApp con el mensaje. Arrastra al chat el PDF que se está descargando.','WhatsApp opens with the message. Drag the PDF being downloaded into the chat.')
+    :W('No hay teléfono en la ficha: elige el chat en WhatsApp y arrastra el PDF que se está descargando.','No phone number in the file: choose the chat in WhatsApp and drag in the PDF being downloaded.'),!ph);
+  await new Promise(r=>setTimeout(r,800));await downloadPDF();}
 // En pantalla el informe lleva el nombre; al descargar el PDF o imprimir se sustituye por el código BIO.
 let REP_ANON=false;
 function renderRepTools2(){const b=$('#reptools2');if(!b||!CUR)return;
   const gs=[...new Set(CUR.imgs.filter(i=>i.src&&imgPhase(i)==='mid').map(i=>i.g||0))].sort((x,y)=>x-y);
-  b.innerHTML=`<button class="btn pri" id="b-pdf2">⬇ Descargar PDF</button>`+`<label class="btn"><input type="checkbox" id="opt-ann2" ${$('#opt-ann').checked?'checked':''}> Mostrar ángulos y líneas en las imágenes</label><label class="btn"><input type="checkbox" id="opt-dual2" ${$('#opt-dual').checked?'checked':''}> Incluir pre-post sin y con marcadores</label>`+
+  b.innerHTML=`<button class="btn pri" id="b-pdf2">⬇ Descargar PDF</button><button class="btn" id="b-wa2">📲 Enviar por WhatsApp</button>`+`<label class="btn"><input type="checkbox" id="opt-ann2" ${$('#opt-ann').checked?'checked':''}> Mostrar ángulos y líneas en las imágenes</label><label class="btn"><input type="checkbox" id="opt-dual2" ${$('#opt-dual').checked?'checked':''}> Incluir pre-post sin y con marcadores</label>`+
     gs.map(g=>`<label class="btn"><input type="checkbox" data-midg="${g}" ${REP_MIDON.has(midKey(g))?'checked':''}> Incluir toma intermedia ${g}</label>`).join('');
-  $('#b-pdf2').onclick=()=>$('#b-pdf').click();
+  $('#b-pdf2').onclick=()=>$('#b-pdf').click();$('#b-wa2').onclick=()=>$('#b-wa').click();
   $('#opt-ann2').onchange=e=>{$('#opt-ann').checked=e.target.checked;renderReport();};
   $('#opt-dual2').onchange=e=>{$('#opt-dual').checked=e.target.checked;renderReport();};
   b.querySelectorAll('[data-midg]').forEach(x=>x.onchange=()=>{const k=midKey(x.dataset.midg);if(x.checked)REP_MIDON.add(k);else REP_MIDON.delete(k);renderReport();});}
@@ -3415,7 +3435,7 @@ async function init(){
   $('#drive-badge').onclick=()=>{showView('cases'); if(!GD.token) driveConnect();};
   buildTecList(); renderDrive(); updateDriveBadge();
   if(GD.available&&new URLSearchParams(location.search).get('carpeta')) showView('cases');
-  $('#b-pdf').onclick=downloadPDF;
+  $('#b-pdf').onclick=downloadPDF;$('#b-wa').onclick=sendWhatsApp;
   bindCapture();bindTrack();
   $('#opt-retul').onchange=renderReport; $('#opt-meas').onchange=renderReport; $('#opt-ann').onchange=renderReport; $('#opt-dual').onchange=renderReport;
   $('#m-settings').onclick=e=>{if(e.target.id==='m-settings')closeModal();};
