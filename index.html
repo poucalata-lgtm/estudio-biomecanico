@@ -129,6 +129,8 @@ table.ft tr.off td:not(:first-child) *{pointer-events:none}
 .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stage video{object-fit:contain}
 .stage canvas.gd{pointer-events:none}
+#cam-lvl{position:absolute;left:8px;top:8px;z-index:3;display:flex;gap:8px;align-items:flex-start;background:rgba(10,14,20,.72);color:#fff;border-radius:8px;padding:6px 8px 6px 6px;font-size:12px;line-height:1.35;max-width:min(430px,70%);pointer-events:none}
+#cam-lvl canvas{position:static;inset:auto;width:120px;height:68px;border-radius:4px;flex:none}
 #cam-live .stage{touch-action:none}
 .note.bad{color:var(--bad)}
 #rev-slider,#fv-slider{width:100%;margin:8px 0 0}
@@ -377,6 +379,7 @@ body.pdfcap .repwrap{display:block;padding:0}
       <label class="rev-spd"><span data-es="Velocidad" data-en="Speed"></span> <input type="range" id="trk-speed" min="10" max="100" step="5" value="50"></label>
       <span id="trk-speed-v" class="trk-pill"></span>
       <span id="trk-time" class="note" style="margin:0"></span>
+      <button class="btn sm" id="trk-vref" disabled data-es="⊥ Plomada" data-en="⊥ Plumb line" title="Toca 2 puntos sobre la plomada o el marco de una puerta: corrige el tronco, el pie y el KOPS si la cámara estaba girada"></button><span class="note" id="trk-vref-v" data-notr style="margin:0"></span>
     </div>
 
     <h3 data-es="2 · Seguimiento automático (MediaPipe)" data-en="2 · Automatic tracking (MediaPipe)"></h3>
@@ -442,7 +445,7 @@ body.pdfcap .repwrap{display:block;padding:0}
   <div class="box wide">
     <div class="mh"><h3 id="cam-title">Cámara</h3>
       <label>Duración <select id="cam-dur"><option value="1">1 s</option><option value="2">2 s</option><option value="3" selected>3 s</option><option value="5">5 s</option></select></label>
-      <label><input type="checkbox" id="cam-guides" checked> Cuadrícula</label><label title="Cuadrícula densa de cuadros iguales, con los ejes centrales marcados"><input type="checkbox" id="cam-guides2"> Cuadrícula 2</label>
+      <label><input type="checkbox" id="cam-guides" checked> Cuadrícula</label><label title="Cuadrícula densa de cuadros iguales, con los ejes centrales marcados"><input type="checkbox" id="cam-guides2"> Cuadrícula 2</label><label title="Busca la plomada, el marco de una puerta u otras verticales y dice cuánto está girada o inclinada la cámara"><input type="checkbox" id="cam-lvl-on" checked> Nivel</label>
       <button class="btn" id="cam-h0" hidden>Ver última grabación</button><button class="btn" id="cam-h1" hidden>Ver penúltima grabación</button>
       <button class="btn" id="cam-close">Cerrar</button></div>
     <div id="cam-live">
@@ -455,7 +458,7 @@ body.pdfcap .repwrap{display:block;padding:0}
       <div class="mrow"><label title="Zoom digital: solo se graba la zona que ves">Encuadre <input type="range" id="cam-zoom" min="1" max="4" step="0.05" value="1" style="width:160px"></label><b id="cam-zoom-v" style="font-variant-numeric:tabular-nums">1,0×</b>
         <button class="btn sm" id="cam-crop-reset">Ver imagen completa</button><span class="note" style="margin:0">Haz zoom (barra o rueda del ratón) y arrastra la imagen para dejar al ciclista centrado: solo se graba lo que ves.</span></div>
       <p class="note" id="cam-info"></p>
-      <div class="stage"><video id="cam-video" playsinline muted autoplay></video><canvas class="gd"></canvas></div>
+      <div class="stage"><video id="cam-video" playsinline muted autoplay></video><canvas class="gd"></canvas><div id="cam-lvl" data-notr style="display:none"><canvas width="240" height="136"></canvas><div class="lvl-t"></div></div></div>
       <div class="mrow"><button class="btn pri" id="cam-rec" disabled>● Grabar</button>
         <span class="note" style="margin:0">El vídeo no se guarda: solo el fotograma que elijas.</span></div>
     </div>
@@ -491,7 +494,7 @@ body.pdfcap .repwrap{display:block;padding:0}
 <div class="modal" id="m-ang">
   <div class="box wide">
     <div class="mh"><h3 id="ang-title">Ángulos</h3>
-      <button class="btn tool on" id="ang-t-angle" title="Vértice primero y luego un toque por brazo">∠ Ángulo</button><button class="btn tool" id="ang-t-line">／ Línea</button><button class="btn tool" id="ang-t-hline" title="Línea horizontal (0°): toca 2 puntos">― Horizontal</button><button class="btn tool" id="ang-t-vline" title="Línea vertical (90°): toca 2 puntos">| Vertical</button><button class="btn tool" id="ang-t-bike" title="Modelo de 10 puntos">🚲 Bici</button><button class="btn tool" id="ang-t-bikeup" title="Modelo de 6 puntos: trocánter, L5, hombro, cabeza, codo y mano">Tren superior</button><button class="btn tool" id="ang-t-bikelow" title="Modelo de 5 puntos: trocánter, rodilla, tobillo, talón y puntera">Tren inferior</button>
+      <button class="btn tool on" id="ang-t-angle" title="Vértice primero y luego un toque por brazo">∠ Ángulo</button><button class="btn tool" id="ang-t-line">／ Línea</button><button class="btn tool" id="ang-t-hline" title="Línea horizontal (0°): toca 2 puntos">― Horizontal</button><button class="btn tool" id="ang-t-vref" title="Toca 2 puntos sobre la plomada o el marco de una puerta: si la cámara estaba girada, corrige el tronco, el pie, el KOPS y las líneas">⊥ Plomada</button><button class="btn tool" id="ang-t-vline" title="Línea vertical (90°): toca 2 puntos">| Vertical</button><button class="btn tool" id="ang-t-bike" title="Modelo de 10 puntos">🚲 Bici</button><button class="btn tool" id="ang-t-bikeup" title="Modelo de 6 puntos: trocánter, L5, hombro, cabeza, codo y mano">Tren superior</button><button class="btn tool" id="ang-t-bikelow" title="Modelo de 5 puntos: trocánter, rodilla, tobillo, talón y puntera">Tren inferior</button>
       <button class="btn tool" id="ang-cal" title="Indica la medida real de una línea">📏 Calibrar</button><button class="btn tool" id="ang-grid" title="Cuadrícula de ayuda (no se guarda en la imagen)">▦ Cuadrícula</button><button class="btn tool" id="ang-grid2" title="Cuadrícula densa de cuadros iguales, con los ejes centrales marcados (no se guarda en la imagen)">▦ Cuadrícula 2</button><button class="btn tool" id="ang-flip" title="Voltear la imagen horizontalmente">⇋ Espejo</button>
       <button class="btn" id="ang-undo" title="Ctrl+Z">↶ Deshacer</button><button class="btn" id="ang-clear">Borrar todo</button></div>
     <p class="note" id="ang-hint"></p>
@@ -1617,11 +1620,12 @@ function capPos(cap){const m=(cap||'').match(/\b(90|180)\b/);if(m)return m[1];
 function capScale(shapes){const s=shapes.find(s=>s.t==='line'&&s.cal>0&&s.p.length===2);return s?dist(s.p[0],s.p[1])/s.cal:0;}
 // Todas las medidas de una imagen: modelo Bici, ángulos y líneas
 function capMeasures(im,fem){
-  const shapes=annShapes(im),sc=capScale(shapes),out=[];let na=0,nl=0;
+  const shapes=annShapes(im),sc=capScale(shapes),rot=annRot(shapes),out=[];let na=0,nl=0;
+  if(shapes.some(s=>s.t==='vref'))out.push({tool:'plomada',medida:'giro_camara_horario',valor:r1x(rot*R2D),unidad:'°'});   // + = cámara girada en sentido horario
   shapes.forEach(s=>{
-    if(s.t==='bike')bikeMeasures(s,sc,fem).forEach(m=>{if(m.val!==null)out.push({tool:'bici',medida:m.key,valor:r1x(m.val),unidad:m.mm?'mm':'°'});});
+    if(s.t==='bike')bikeMeasures(s,sc,fem,rot).forEach(m=>{if(m.val!==null)out.push({tool:'bici',medida:m.key,valor:r1x(m.val),unidad:m.mm?'mm':'°'});});
     else if(s.t==='angle'&&s.p.length===3){na++;const d=s.o==='v'?angDeg(s.p[1],s.p[0],s.p[2]):angDeg(s.p[0],s.p[1],s.p[2]);out.push({tool:'angulo',medida:'angulo_'+na,valor:r1x(d),unidad:'°'});}
-    else if(s.t==='line'&&s.p.length===2){nl++;out.push({tool:'linea',medida:`linea_${nl}_inclinacion`,valor:r1x(lineDeg(s.p[0],s.p[1])),unidad:'°'});
+    else if(s.t==='line'&&s.p.length===2){nl++;out.push({tool:'linea',medida:`linea_${nl}_inclinacion`,valor:r1x(lineDeg(s.p[0],s.p[1],rot)),unidad:'°'});
       if(s.cal)out.push({tool:'linea',medida:`linea_${nl}_referencia`,valor:r1x(s.cal),unidad:'cm'});
       else if(sc)out.push({tool:'linea',medida:`linea_${nl}_longitud`,valor:r1x(dist(s.p[0],s.p[1])/sc),unidad:'cm'});}
   });
@@ -1631,7 +1635,7 @@ function capMeasures(im,fem){
 function capWide(cs){
   const R={},imgs=cs.imgs||[],fem=num(cs.v&&cs.v.femur_marc)||0;
   const get=(ph,pos)=>{const im=imgs.find(im=>im.src&&imgPhase(im)===ph&&capPos(im.cap)===pos&&annShapes(im).some(s=>s.t==='bike'));if(!im)return {};
-    const sh=annShapes(im),sc=capScale(sh),R={};sh.filter(s=>s.t==='bike').forEach(b=>bikeMeasures(b,sc,fem).forEach(m=>{if(R[m.key]==null)R[m.key]=r1x(m.val);}));return R;};
+    const sh=annShapes(im),sc=capScale(sh),rt=annRot(sh),R={};sh.filter(s=>s.t==='bike').forEach(b=>bikeMeasures(b,sc,fem,rt).forEach(m=>{if(R[m.key]==null)R[m.key]=r1x(m.val);}));return R;};
   ['90','180'].forEach(pos=>{const pre=get('ini',pos),post=get('fin',pos);
     CAP_MEAS.forEach(([k])=>{const a=pre[k]??null,b=post[k]??null;R[`cap${pos}_${k}_pre`]=a;R[`cap${pos}_${k}_post`]=b;R[`cap${pos}_${k}_delta`]=a!==null&&b!==null?r1x(b-a):null;});});
   return R;
@@ -2263,7 +2267,7 @@ function camRescue(k){const h=CAM.hist[k];if(!h)return;camStopStream();camFree()
   if(k===1)CAM.hist=[h,CAM.hist[0]];camReview();}
 function camInfo(t,bad){const e=$('#cam-info');e.textContent=t;e.className='note'+(bad?' bad':'');}
 function camSetStage(st,w,h){if(!w||!h)return;st.style.aspectRatio=w+' / '+h;st.style.maxWidth=`calc(64vh * ${(w/h).toFixed(4)})`;}
-function camStopStream(){if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;}const v=$('#cam-video');if(v)v.srcObject=null;}
+function camStopStream(){clearTimeout(LVL.t);{const b=$('#cam-lvl');if(b)b.style.display='none';}if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;}const v=$('#cam-video');if(v)v.srcObject=null;}
 function camFree(){camPause();CAM.gen=(CAM.gen||0)+1;if(CAM.pend)CAM.pend.clear();CAM.cache.forEach(b=>{try{b.close()}catch(e){}});CAM.cache.clear();CAM.frames=[];CAM.used={};}
 
 /* ---------- cuadrícula tenue de 6 × 3 (18 partes), como la de la cámara del móvil ---------- */
@@ -2340,7 +2344,7 @@ async function camStart(){
   camSetStage($('#cam-live .stage'),s.width||w,s.height||h);camApplyCrop();
   const got=Math.round(s.frameRate||0);
   camInfo(`${s.width||'?'}×${s.height||'?'} · ${got||'?'} fps configurados`+(got&&got<fps-1?` — la cámara no da ${fps} fps en este modo`:'')+'. Pon la biela en movimiento y pulsa Grabar.',got&&got<fps-1);
-  $('#cam-rec').disabled=false;camGuides();
+  $('#cam-rec').disabled=false;camGuides();LVL.ema=null;lvlTick();
 }
 async function camRecord(){
   if(!CAM.stream||CAM.busy)return;CAM.busy=true;
@@ -2515,10 +2519,11 @@ function camClose(){
 const ANG={i:null,img:null,W:0,H:0,shapes:[],flip:false,tool:'angle',mode:null,cur:null,drag:null,ptr:null,sc:1,css:1,hist:[],hits:[],grid:false};
 const ANG_PAL=['#ffd400','#22c55e','#3b82f6','#ec4899','#f97316','#a855f7','#06b6d4','#ef4444'];
 const LINE_COL='#00e5ff';
-const ANG_N={angle:3,line:2,bike:10};
+const ANG_N={angle:3,line:2,bike:10,vref:2};const VREF_COL='#a3e635';
 const BIKE_PTS=[['troc','Trocánter'],['l5','L5'],['hombro','Hombro'],['cabeza','Cabeza'],['codo','Codo'],['mano','Mano'],['rodilla','Rodilla'],['tobillo','Tobillo'],['talon','Talón'],['puntera','Puntera']];
 const LINE_AX={hline:'h',vline:'v'};
-function axFix(s,pi){if(!s||!s.ax||s.p.length<2)return;const o=s.p[pi?0:1],q=s.p[pi?1:0];if(s.ax==='h')q[1]=o[1];else q[0]=o[0];}   // mantiene la línea horizontal o vertical
+function axDir(ax){const r=typeof angRot==='function'?angRot():0;return ax==='h'?[Math.cos(r),-Math.sin(r)]:[Math.sin(r),Math.cos(r)];}   // horizontal o vertical real (con la plomada, si la hay)
+function axFix(s,pi){if(!s||!s.ax||s.p.length<2)return;const o=s.p[pi?0:1],q=s.p[pi?1:0],d=axDir(s.ax),t=(q[0]-o[0])*d[0]+(q[1]-o[1])*d[1];q[0]=o[0]+t*d[0];q[1]=o[1]+t*d[1];}   // mantiene la línea horizontal o vertical
 const BIKE_SETS={full:BIKE_PTS.map(b=>b[0]),up:['troc','l5','hombro','cabeza','codo','mano'],low:['troc','rodilla','tobillo','talon','puntera']};
 const BIKE_NAME=Object.fromEntries(BIKE_PTS);
 const BIKE_TOOL={bike:'full',bikeup:'up',bikelow:'low'};
@@ -2534,7 +2539,7 @@ const fmtCm=x=>x.toLocaleString(LOC(),{minimumFractionDigits:1,maximumFractionDi
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function angDeg(A,B,C){const a=[A[0]-B[0],A[1]-B[1]],c=[C[0]-B[0],C[1]-B[1]];const n=Math.hypot(...a)*Math.hypot(...c);
   return n?Math.acos(Math.max(-1,Math.min(1,(a[0]*c[0]+a[1]*c[1])/n)))*R2D:0;}
-function lineDeg(P,Q){return Math.atan2(Math.abs(Q[1]-P[1]),Math.abs(Q[0]-P[0]))*R2D;}
+function lineDeg(P,Q,rot){const v=rotV([Q[0]-P[0],Q[1]-P[1]],rot||0);return Math.atan2(Math.abs(v[1]),Math.abs(v[0]))*R2D;}
 function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}
 const angU=()=>Math.max(ANG.W,ANG.H)/450;    // unidad de grosor/tamaño en píxeles de la imagen
 function loadImg(src){return new Promise((res,rej)=>{const m=new Image();m.onload=()=>res(m);m.onerror=rej;m.src=src;});}
@@ -2542,15 +2547,80 @@ function angScale(){const s=ANG.shapes.find(s=>s.t==='line'&&s.cal>0&&s.p.length
 function annShapes(im){const A=im&&im.ann;return Array.isArray(A)?A:(A&&A.shapes)||[];}
 function annCount(im){return annShapes(im).length;}
 
+/* ---------- NIVEL DE LA CÁMARA: busca las verticales de la imagen (plomada, marco de puerta, esquinas de la pared) ----------
+   Giro: inclinación media de las verticales (la del centro de la imagen, que no se ve afectada por el cabeceo).
+   Cabeceo: si las verticales de un lado y otro se juntan hacia arriba (la cámara mira hacia arriba) o hacia abajo. */
+const LVL={t:0,ema:null,cv:null,g:null};
+function lvlLines(src,sw,sh){
+  const w=480,h=Math.max(8,Math.round(w*sh/sw));
+  if(!LVL.cv){LVL.cv=document.createElement('canvas');LVL.g=LVL.cv.getContext('2d',{willReadFrequently:true});}
+  LVL.cv.width=w;LVL.cv.height=h;LVL.g.drawImage(src,0,0,w,h);
+  const d=LVL.g.getImageData(0,0,w,h).data,G=new Float32Array(w*h),M=new Float32Array(w*h),TN=Math.tan(12*Math.PI/180);
+  for(let i=0,j=0;i<G.length;i++,j+=4)G[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2];
+  let mx=0;
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;   // Sobel: solo bordes casi verticales
+    const gx=G[i-w+1]+2*G[i+1]+G[i+w+1]-G[i-w-1]-2*G[i-1]-G[i+w-1],gy=G[i+w-1]+2*G[i+w]+G[i+w+1]-G[i-w-1]-2*G[i-w]-G[i-w+1];
+    if(Math.abs(gy)<=Math.abs(gx)*TN){const m=Math.abs(gx);M[i]=m;if(m>mx)mx=m;}}
+  const thr=Math.max(50,mx*.15),px=[],py=[];
+  for(let y=1;y<h-1;y++)for(let x=2;x<w-2;x++){const i=y*w+x,m=M[i];if(m>thr&&m>=M[i-1]&&m>=M[i+1]){px.push(x);py.push(y);}}
+  // Hough restringida a ±10°: x' = x − (y − h/2)·tan(a) es constante a lo largo de cada recta
+  const NA=81,A0=-10,AS=.25,off=Math.round(w*.25),nb=w+2*off,acc=new Uint16Array(NA*nb),tn=new Float32Array(NA),hc=h/2;
+  for(let a=0;a<NA;a++)tn[a]=Math.tan((A0+a*AS)*Math.PI/180);
+  for(let k=0;k<px.length;k++){const x=px[k],dy=py[k]-hc;for(let a=0;a<NA;a++){const b=Math.round(x-dy*tn[a])+off;if(b>=0&&b<nb)acc[a*nb+b]++;}}
+  const minV=Math.max(18,Math.round(h*.28)),lines=[];
+  for(let it=0;it<10;it++){let bv=0,bi=-1;for(let i=0;i<acc.length;i++)if(acc[i]>bv){bv=acc[i];bi=i;}if(bv<minV)break;
+    const a=Math.floor(bi/nb),b=bi%nb;for(let da=-8;da<=8;da++)for(let db=-6;db<=6;db++){const aa=a+da,bb=b+db;if(aa>=0&&aa<NA&&bb>=0&&bb<nb)acc[aa*nb+bb]=0;}
+    // ajuste fino por mínimos cuadrados con los puntos a menos de 1,5 px de la recta
+    const t0=tn[a],x00=b-off;let n=0,sy=0,sx=0,syy=0,sxy=0,y0=1e9,y1=-1e9;
+    for(let k=0;k<px.length;k++){const dy=py[k]-hc;if(Math.abs(px[k]-(x00+dy*t0))<=1.5){n++;sy+=dy;sx+=px[k];syy+=dy*dy;sxy+=dy*px[k];if(py[k]<y0)y0=py[k];if(py[k]>y1)y1=py[k];}}
+    if(n<minV*.8||y1-y0<h*.3)continue;
+    const den=n*syy-sy*sy;if(!den)continue;const t=(n*sxy-sy*sx)/den,x0=(sx-t*sy)/n;
+    lines.push({x0,t,ang:Math.atan(t)*180/Math.PI,n,y0,y1});}
+  return {w,h,lines};
+}
+function lvlEstimate(L){const ls=L.lines;if(!ls.length)return null;
+  const tw=ls.reduce((s,l)=>s+l.n,0),xs=ls.map(l=>l.x0),spread=Math.max(...xs)-Math.min(...xs);
+  if(ls.length>=2&&spread>=L.w*.25){let sw=0,sx=0,sy=0,sxx=0,sxy=0;
+    ls.forEach(l=>{const x=l.x0-L.w/2;sw+=l.n;sx+=l.n*x;sy+=l.n*l.ang;sxx+=l.n*x*x;sxy+=l.n*x*l.ang;});
+    const den=sw*sxx-sx*sx;if(den>0){const k=(sw*sxy-sx*sy)/den,a0=(sy-k*sx)/sw;return {roll:a0,conv:k*L.w,n:ls.length};}}
+  return {roll:ls.reduce((s,l)=>s+l.n*l.ang,0)/tw,conv:null,n:ls.length};}
+function lvlShow(L,e){
+  const box=$('#cam-lvl');if(!box)return;box.style.display='';const cv=box.querySelector('canvas'),c=cv.getContext('2d');
+  c.drawImage(LVL.cv,0,0,cv.width,cv.height);const sx=cv.width/L.w,sy=cv.height/L.h;
+  c.lineWidth=2;c.strokeStyle='#4ade80';L.lines.forEach(l=>{c.beginPath();c.moveTo((l.x0+(l.y0-L.h/2)*l.t)*sx,l.y0*sy);c.lineTo((l.x0+(l.y1-L.h/2)*l.t)*sx,l.y1*sy);c.stroke();});
+  const tx=box.querySelector('.lvl-t');
+  if(!e||LVL.ema==null){tx.innerHTML=`<b>${esc(W('Nivel','Level'))}</b><br>${esc(W('No veo verticales: que se vea la plomada o el marco de una puerta.','No verticals found: get the plumb line or a door frame in view.'))}`;tx.style.color='#cbd5e1';return;}
+  const r=LVL.ema,a=Math.abs(r),col=a<.5?'#4ade80':a<1.2?'#facc15':'#f87171';
+  let h=`<b style="color:${col};font-size:15px">${a<.3?'✓ ':''}${fmt(a,1)}°</b> `+(a<.5?esc(W('cámara nivelada','camera level')):esc(W(`gira la cámara ${r>0?'↺ a la izquierda':'↻ a la derecha'}`,`rotate the camera ${r>0?'↺ to the left':'↻ to the right'}`))+`<br><span style="opacity:.75">${esc(W('(vista desde detrás de la cámara)','(seen from behind the camera)'))}</span>`);
+  if(e.conv!=null&&Math.abs(e.conv)>.8)h+=`<br><span style="color:#facc15">${esc(e.conv>0?W('Las verticales se juntan arriba: la cámara mira hacia arriba, inclínala hacia abajo','Verticals converge at the top: the camera looks up, tilt it down'):W('Las verticales se juntan abajo: la cámara mira hacia abajo, inclínala hacia arriba','Verticals converge at the bottom: the camera looks down, tilt it up'))}</span>`;
+  h+=`<br><span style="opacity:.75">${esc(W(`${e.n} vertical${e.n>1?'es':''} (en verde)`,`${e.n} vertical${e.n>1?'s':''} (in green)`))}</span>`;
+  tx.innerHTML=h;tx.style.color='#fff';}
+function lvlTick(){clearTimeout(LVL.t);const v=$('#cam-video'),box=$('#cam-lvl');
+  if(!CAM.stream||!$('#m-cam').classList.contains('on')){if(box)box.style.display='none';return;}
+  if(!$('#cam-lvl-on').checked||$('#cam-live').hidden){if(box)box.style.display='none';LVL.t=setTimeout(lvlTick,500);return;}
+  if(!CAM.busy&&v.videoWidth){try{const L=lvlLines(v,v.videoWidth,v.videoHeight),e=lvlEstimate(L);
+    if(e)LVL.ema=LVL.ema==null||Math.abs(e.roll-LVL.ema)>3?e.roll:LVL.ema*.6+e.roll*.4;else LVL.ema=null;lvlShow(L,e);}catch(err){console.warn('nivel',err);}}
+  LVL.t=setTimeout(lvlTick,250);}
+
+/* ---------- VERTICAL DE REFERENCIA (plomada) en Ángulos y Tracking ----------
+   rot = giro que lleva la plomada a la vertical de la imagen. Se aplica a las medidas que dependen de la horizontal o la vertical
+   (tronco, pie, KOPS y líneas); los ángulos entre segmentos no cambian. */
+function vrefRotOf(p){if(!p||p.length<2)return 0;let [a,b]=p;if(a[1]>b[1])[a,b]=[b,a];const phi=Math.atan2(b[1]-a[1],b[0]-a[0]);return Math.PI/2-phi;}
+function annRot(shapes){const s=(shapes||[]).find(s=>s.t==='vref'&&s.p.length===2);return s?vrefRotOf(s.p):0;}
+const angRot=()=>annRot(ANG.shapes);
+const rotV=(v,r)=>{if(!r)return v;const c=Math.cos(r),s=Math.sin(r);return [c*v[0]-s*v[1],s*v[0]+c*v[1]];};
+const unrotDir=(ang,r)=>ang-(r||0);   // dirección "real" (en la imagen) de un ángulo medido en el sistema corregido
+const fmtRot=r=>{const d=Math.abs((r||0)*R2D);return d<.05?'0°':fmt(d,1)+'° '+((r||0)>0?'↻':'↺');};   // ↻ = girada en sentido horario (vista desde detrás de la cámara)
+
 /* ---------- modelo Bici: medidas ---------- */
 const bikePts=s=>Object.fromEntries(bikeKeys(s).slice(0,s.p.length).map((k,i)=>[k,s.p[i]]));
 function bikeFacing(P){if(P.mano&&P.troc)return P.mano[0]>=P.troc[0]?1:-1;if(P.puntera&&P.talon)return P.puntera[0]>=P.talon[0]?1:-1;if(P.hombro&&P.troc)return P.hombro[0]>=P.troc[0]?1:-1;return 1;}
 // Fémur entre marcadores (trocánter–rodilla) del estudio abierto, en cm: da la escala del KOPS
 function caseFemur(){const n=CUR&&CUR.v?num(CUR.v.femur_marc):null;return n&&n>0?n:0;}
-function bikeMeasures(s,sc,fem){   // sc = px por cm de una línea calibrada; fem = fémur entre marcadores (cm)
-  const P=bikePts(s),f=bikeFacing(P),out=[];if(sc===undefined)sc=angScale();if(fem===undefined)fem=caseFemur();
+function bikeMeasures(s,sc,fem,rot){   // sc = px por cm de una línea calibrada; fem = fémur entre marcadores (cm); rot = corrección de la plomada (rad)
+  const P=bikePts(s),f=bikeFacing(P),out=[];if(rot===undefined)rot=sc===undefined?angRot():0;if(sc===undefined)sc=angScale();if(fem===undefined)fem=caseFemur();
   // Vectores en un sistema "mirando a la derecha y con el eje Y hacia arriba", así los signos no dependen del lado de la foto
-  const V=(a,b)=>[f*(b[0]-a[0]),-(b[1]-a[1])],cr=(u,v)=>u[0]*v[1]-u[1]*v[0],dt=(u,v)=>u[0]*v[0]+u[1]*v[1];
+  const V=(a,b)=>{const q=rotV([b[0]-a[0],b[1]-a[1]],rot);return [f*q[0],-q[1]];},cr=(u,v)=>u[0]*v[1]-u[1]*v[0],dt=(u,v)=>u[0]*v[0]+u[1]*v[1];
   const add=(key,lab,val,signed,x)=>out.push(Object.assign({key,lab,val,signed,col:BIKE_COL[key]},x||{}));
   if(P.troc&&P.hombro){const T=V(P.troc,P.hombro);add('tronco','Tronco',Math.atan2(T[1],T[0])*R2D,false);}
   if(P.troc&&P.l5&&P.hombro){   // 0 = L5 alineado con trocánter–hombro; + = espalda hacia atrás (flexión); − = anteversión
@@ -2570,13 +2640,13 @@ function bikeMeasures(s,sc,fem){   // sc = px por cm de una línea calibrada; fe
   if(P.talon&&P.puntera){const F=V(P.talon,P.puntera);add('pie','Pie',Math.atan2(-F[1],F[0])*R2D,true);}   // desde la puntera respecto a la horizontal; + = talón más alto que la puntera
   if(P.rodilla&&P.puntera){   // en mm; + = rodilla por delante de la vertical de la puntera, − = la vertical pasa por delante de la rodilla
     const ks=fem>0&&P.troc?dist(P.troc,P.rodilla)/fem:sc;   // px por cm: con el fémur entre marcadores (preferente) o con una línea calibrada
-    add('kops','KOPS',ks?f*(P.rodilla[0]-P.puntera[0])/ks*10:null,true,{mm:true});}
+    add('kops','KOPS',ks?f*rotV([P.rodilla[0]-P.puntera[0],P.rodilla[1]-P.puntera[1]],rot)[0]/ks*10:null,true,{mm:true});}
   return out;
 }
 const fmtMm=x=>{const r=Math.round(x)||0;return (r>0?'+':'')+r.toLocaleString(LOC()).replace('-','−')+' mm';};
 const measShort=m=>m.mm?(m.val===null?T('KOPS (falta fémur)'):'KOPS '+fmtMm(m.val)):T(m.lab)+' '+fmtDeg(m.val,m.signed);
 const measLong=m=>m.mm?(m.val===null?T('KOPS: introduce el fémur entre marcadores para calcularlo'):'KOPS '+fmtMm(m.val)+' '+T(m.val>=0?'(rodilla por delante de la vertical)':'(rodilla por detrás de la vertical)')):T(m.lab)+' '+fmtDeg(m.val,m.signed);
-function lineText(s,sc,long){const L=dist(s.p[0],s.p[1]),d=fmtDeg(lineDeg(s.p[0],s.p[1]))+(long?' vs horizontal':'');
+function lineText(s,sc,long){const L=dist(s.p[0],s.p[1]),d=fmtDeg(lineDeg(s.p[0],s.p[1],angRot()))+(long?' vs horizontal':'');
   if(s.cal)return fmtCm(s.cal)+(long?' '+T('(referencia de calibración)'):' (ref.)')+' · '+d;return d+(sc?' · '+fmtCm(L/sc):'');}
 
 /* ---------- dibujo ---------- */
@@ -2644,6 +2714,12 @@ function drawShape(c,s,u,o){
     if(pv&&s.p.length<3)seg(c,V,pv,col,u,true);
     const C2=C||(A&&pv);if(A&&C2)L(fmtDeg(angDeg(A,V,C2)),'a',interior(c,V,A,C2,arcR(V,A,C2,u,13),col,u),col);
     s.p.forEach(q=>dot(c,q,col,u));
+  }else if(s.t==='vref'){
+    const col=VREF_COL,[P,Q]=s.p,Q2=Q||pv;
+    if(Q2){const dx=Q2[0]-P[0],dy=Q2[1]-P[1],n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n,E=ANG.W+ANG.H;
+      seg(c,[P[0]-ux*E,P[1]-uy*E],[P[0]+ux*E,P[1]+uy*E],col,u,true);
+      const top=uy<0?Q2:P;if(Q)L(W('Plomada · cámara ','Plumb · camera ')+fmtRot(vrefRotOf([P,Q2])),'l',[top[0],Math.max(u*8,top[1]-u*10)],col);}
+    s.p.forEach(q=>dot(c,q,col,u));
   }else if(s.t==='line'){
     const col=s.c||LINE_COL,[P,Q]=s.p,Q2=Q||pv;
     if(Q2){seg(c,P,Q2,col,u,!Q);const t={p:[P,Q2],cal:Q?s.cal:0};L(lineText(t,angScale()),'l',[(P[0]+Q2[0])/2,(P[1]+Q2[1])/2-u*9],col);}
@@ -2653,12 +2729,12 @@ function drawShape(c,s,u,o){
     const P=bikePts(s),f=bikeFacing(P),M=Object.fromEntries(bikeMeasures(s).map(m=>[m.key,m]));
     BIKE_SEG.forEach(([a,b,col])=>{if(P[a]&&P[b])seg(c,P[a],P[b],col,u);});
     if(pv&&s.p.length<bikeKeys(s).length)seg(c,s.p[s.p.length-1],pv,'#ffffff',u,true);
-    const fwd=f>0?0:Math.PI;
-    if(M.kops){const top=Math.min(P.rodilla[1],P.puntera[1])-u*14;seg(c,P.puntera,[P.puntera[0],top],BIKE_COL.kops,u,true);   // primero, para que no tache las etiquetas
-      LB(measShort(M.kops),'kops',[P.puntera[0],top-u*6],BIKE_COL.kops);}
-    if(M.tronco){const len=Math.max(u*30,dist(P.troc,P.hombro)*.75);seg(c,P.troc,[P.troc[0]+f*len,P.troc[1]],BIKE_COL.tronco,u,true);
+    const rt=angRot(),fwd=(f>0?0:Math.PI)-rt,DIR=(a,L)=>[Math.cos(a)*L,Math.sin(a)*L];
+    if(M.kops){const Lk=P.puntera[1]-(Math.min(P.rodilla[1],P.puntera[1])-u*14),up=[-Math.sin(rt),-Math.cos(rt)],top=[P.puntera[0]+up[0]*Lk,P.puntera[1]+up[1]*Lk];seg(c,P.puntera,top,BIKE_COL.kops,u,true);   // primero, para que no tache las etiquetas
+      LB(measShort(M.kops),'kops',[top[0]+up[0]*u*6,top[1]+up[1]*u*6],BIKE_COL.kops);}
+    if(M.tronco){const len=Math.max(u*30,dist(P.troc,P.hombro)*.75),e1=DIR(fwd,len),e2=DIR(fwd,len+u*16);seg(c,P.troc,[P.troc[0]+e1[0],P.troc[1]+e1[1]],BIKE_COL.tronco,u,true);
       wedge(c,P.troc,fwd,sweep(fwd,ang2(P.troc,P.hombro)),Math.min(u*24,len*.6),BIKE_COL.tronco,u);
-      LB(measShort(M.tronco),'tronco',[P.troc[0]+f*(len+u*16),P.troc[1]],BIKE_COL.tronco);}   // etiqueta al final de la horizontal, sin pisar la de cadera
+      LB(measShort(M.tronco),'tronco',[P.troc[0]+e2[0],P.troc[1]+e2[1]],BIKE_COL.tronco);}   // etiqueta al final de la horizontal, sin pisar la de cadera
     if(M.cadera)LB(measShort(M.cadera),'cadera',interior(c,P.troc,P.l5,P.rodilla,arcR(P.troc,P.l5,P.rodilla,u,12),BIKE_COL.cadera,u),BIKE_COL.cadera);
     if(M.lumbar){const a1=ang2(P.troc,P.l5),ext=[P.l5[0]+Math.cos(a1)*u*22,P.l5[1]+Math.sin(a1)*u*22];seg(c,P.l5,ext,BIKE_COL.lumbar,u,true);
       wedge(c,P.l5,a1,sweep(a1,ang2(P.l5,P.hombro)),u*12,BIKE_COL.lumbar,u);
@@ -2673,8 +2749,8 @@ function drawShape(c,s,u,o){
     if(M.rodilla){const t=measShort(M.rodilla);LB(t,'rodilla',flexIn(c,P.troc,P.rodilla,P.tobillo,BIKE_COL.rodilla,u,12,t),BIKE_COL.rodilla);}   // detrás de la rodilla
     if(M.tobillo){const t=measShort(M.tobillo);LB(t,'tobillo',flexIn(c,P.rodilla,P.tobillo,P.puntera,BIKE_COL.tobillo,u,10,t),BIKE_COL.tobillo);}   // vértice en el maléolo, delante entre pierna y pie
     if(M.pie){   // horizontal discontinua desde la puntera hacia atrás y ángulo con la línea puntera–talón
-      const col=BIKE_COL.pie,fl=dist(P.talon,P.puntera),len=Math.max(u*16,fl*1.15),bwd=f>0?Math.PI:0;
-      seg(c,P.puntera,[P.puntera[0]-f*len,P.puntera[1]],col,u,true);
+      const col=BIKE_COL.pie,fl=dist(P.talon,P.puntera),len=Math.max(u*16,fl*1.15),bwd=(f>0?Math.PI:0)-rt,e=DIR(bwd,len);
+      seg(c,P.puntera,[P.puntera[0]+e[0],P.puntera[1]+e[1]],col,u,true);
       const p0=wedge(c,P.puntera,bwd,sweep(bwd,ang2(P.puntera,P.talon)),Math.max(u*6,Math.min(u*16,fl*.55)),col,u);LB(measShort(M.pie),'pie',[p0[0],p0[1]+u*9],col);}
     bikeLabels(c,Q,u,off,rec);
     s.p.forEach(q=>dot(c,q,'#ffffff',u));
@@ -2727,6 +2803,7 @@ function angList(){
   const L=ANG.shapes.map((s,k)=>{
     if(s.t==='angle')return it(s.c,`${k+1}. Ángulo: <b>${fmtDeg(angDeg(s.p[1],s.p[0],s.p[2]))}</b>`,k);
     if(s.t==='line')return it(s.c||LINE_COL,`${k+1}. Línea: <b>${esc(lineText(s,sc,true))}</b>`,k);
+    if(s.t==='vref')return it(VREF_COL,`${k+1}. ${esc(W('Plomada','Plumb line'))}: <b>${esc(W('cámara girada ','camera rotated ')+fmtRot(vrefRotOf(s.p)))}</b> · ${esc(W('tronco, pie, KOPS y líneas corregidos','trunk, foot, KOPS and lines corrected'))}`,k);
     const BT=BIKE_TITLE[s.set||'full']||BIKE_TITLE.full;return `<span class="it bike"><b>${k+1}. ${s.set?W(BT[0],BT[1]):'Bici'}</b>${bikeKeys(s).includes('rodilla')?`<button class="btn sm" data-femur="1" title="Longitud del fémur entre marcadores (trocánter – rodilla); da la escala del KOPS">Fémur: ${caseFemur()?fmtCm(caseFemur()):'—'} ✎</button>`:''}${bikeMeasures(s).map(m=>`<span class="m"><i style="background:${m.col}"></i>${esc(measLong(m))}</span>`).join('')}<button class="btn sm" data-angdel="${k}" title="Quitar">✕</button></span>`;
   });
   const bikeNote=ANG.shapes.some(s=>s.t==='bike')?'<p class="note" style="margin:6px 0 0;width:100%">Criterios: Lumbar 0 = trocánter, L5 y hombro alineados; + espalda hacia atrás (flexión), − anteversión. Cuello 0 = cabeza alineada con el tronco; + extensión, − flexión. Codo, rodilla y tobillo en flexión: 0 = segmentos en línea recta; + = flexión; − = hiperextensión (pasado de la línea recta). Tobillo = rodilla – maléolo – pie con vértice en el maléolo; más alto = más flexión dorsal. Cadera = ángulo interior L5 – trocánter – rodilla. Pie = inclinación talón–puntera respecto a la horizontal desde la puntera; + = talón más alto que la puntera. KOPS en mm: + = rodilla por delante de la vertical de la puntera, − = la vertical pasa por delante de la rodilla (escala con el fémur entre marcadores). Tronco respecto a la horizontal; hombro, ángulo interior entre segmentos.</p>':'';
@@ -2735,7 +2812,7 @@ function angList(){
   $$('[data-femur]').forEach(b=>b.onclick=angAskFemur);
 }
 function angButtons(){
-  ['angle','line','hline','vline','bike','bikeup','bikelow'].forEach(t=>$('#ang-t-'+t).classList.toggle('on',ANG.tool===t&&ANG.mode!=='cal'));
+  ['angle','line','hline','vline','vref','bike','bikeup','bikelow'].forEach(t=>$('#ang-t-'+t).classList.toggle('on',ANG.tool===t&&ANG.mode!=='cal'));
   $('#ang-cal').classList.toggle('on',ANG.mode==='cal');$('#ang-grid').classList.toggle('on',ANG.grid===1);$('#ang-grid2').classList.toggle('on',ANG.grid===2);$('#ang-flip').classList.toggle('on',ANG.flip);
 }
 function angHint(){
@@ -2743,6 +2820,7 @@ function angHint(){
   if(ANG.mode==='cal')t='Calibrar: toca la línea de referencia (algo cuya medida conozcas, p. ej. la biela) y escribe su medida real en cm. Después todas las líneas y el KOPS se miden en cm.';
   else if(ANG.tool==='angle')t=!ANG.cur?'Ángulo: toca primero el vértice (p. ej. la rodilla) y después el extremo de cada brazo. Arrastra un punto para ajustarlo o una línea para mover el ángulo entero.'
     :n===1?'Ahora toca el extremo del primer brazo.':'Ahora toca el extremo del segundo brazo.';
+  else if(ANG.tool==='vref')t=!ANG.cur?W('Plomada: toca 2 puntos sobre la plomada, el marco de una puerta o cualquier vertical real (lo más separados posible). Si la cámara estaba girada, se corrigen el tronco, el pie, el KOPS y las líneas.','Plumb line: tap 2 points on the plumb line, a door frame or any true vertical (as far apart as possible). If the camera was rotated, trunk, foot, KOPS and lines are corrected.'):W('Toca el otro punto de la vertical.','Tap the other point of the vertical.');
   else if(ANG.tool==='line')t=!ANG.cur?'Línea: toca 2 puntos. Da su inclinación respecto a la horizontal y, si has calibrado, su longitud en cm.':'Toca el otro extremo de la línea.';
   else if(LINE_AX[ANG.tool])t=!ANG.cur?W(ANG.tool==='hline'?'Línea horizontal: toca 2 puntos; queda siempre a 0°. Si has calibrado, da su longitud en cm (p. ej. retroceso del sillín).':'Línea vertical: toca 2 puntos; queda siempre a 90°. Si has calibrado, da su longitud en cm (p. ej. altura de acoples).',ANG.tool==='hline'?'Horizontal line: tap 2 points; it always stays at 0°. If calibrated, it gives its length in cm (e.g. saddle setback).':'Vertical line: tap 2 points; it always stays at 90°. If calibrated, it gives its length in cm (e.g. extension height).'):W('Toca el otro extremo de la línea.','Tap the other end of the line.');
   else if(BIKE_TOOL[ANG.tool]&&BIKE_TOOL[ANG.tool]!=='full'){const set=BIKE_TOOL[ANG.tool],K=BIKE_SETS[set],BT=BIKE_TITLE[set];
@@ -2761,7 +2839,7 @@ function angSetTool(t){ANG.tool=t;ANG.cur=null;ANG.mode=null;angButtons();angHin
 function angPt(e){const r=$('#ang-canvas').getBoundingClientRect();return [Math.min(ANG.W,Math.max(0,(e.clientX-r.left)/ANG.css)),Math.min(ANG.H,Math.max(0,(e.clientY-r.top)/ANG.css))];}
 function shapeSegs(s){
   if(s.t==='angle')return [[0,1],[0,2]].filter(([a,b])=>b<s.p.length);
-  if(s.t==='line')return s.p.length>1?[[0,1]]:[];
+  if(s.t==='line'||s.t==='vref')return s.p.length>1?[[0,1]]:[];
   const ix=Object.fromEntries(bikeKeys(s).map((k,i)=>[k,i]));return BIKE_SEG.filter(([a,b])=>a in ix&&b in ix).map(([a,b])=>[ix[a],ix[b]]).filter(([a,b])=>a<s.p.length&&b<s.p.length);
 }
 function angHitTest(p){
@@ -2794,7 +2872,7 @@ function angDown(e){
   ANG.cur=BIKE_TOOL[ANG.tool]?{t:'bike',p:[p]}:{t:ANG.tool,p:[p]};if(BIKE_TOOL[ANG.tool]&&BIKE_TOOL[ANG.tool]!=='full')ANG.cur.set=BIKE_TOOL[ANG.tool];
   if(ANG.tool==='angle'){ANG.cur.o='v';ANG.cur.c=ANG_PAL[ANG.shapes.filter(s=>s.t==='angle').length%ANG_PAL.length];}
   if(LINE_AX[ANG.tool]){ANG.cur.t='line';ANG.cur.ax=LINE_AX[ANG.tool];}
-  if(ANG.cur.t==='line')ANG.cur.c=LINE_COL;
+  if(ANG.cur.t==='line')ANG.cur.c=LINE_COL;if(ANG.cur.t==='vref')ANG.cur.c=VREF_COL;
   ANG.drag={k:'cur',pi:0};angHint();angDraw();
 }
 function angMove(e){
@@ -2804,7 +2882,7 @@ function angMove(e){
   if(d){
     if(d.k==='cur'){if(ANG.cur){ANG.cur.p[d.pi]=p;axFix(ANG.cur,d.pi);}}
     else{const s=ANG.shapes[d.si];if(s){
-      if(d.k==='pt'){s.p[d.pi]=p;if(s.ax){const o=s.p[d.pi?0:1];if(s.ax==='h')o[1]=p[1];else o[0]=p[0];}}
+      if(d.k==='pt'){s.p[d.pi]=p;if(s.ax){const o=s.p[d.pi?0:1],dd=axDir(s.ax),t=(o[0]-p[0])*dd[0]+(o[1]-p[1])*dd[1];o[0]=p[0]+t*dd[0];o[1]=p[1]+t*dd[1];}}
       else if(d.k==='move'){const dx=p[0]-d.last[0],dy=p[1]-d.last[1];s.p=s.p.map(q=>[q[0]+dx,q[1]+dy]);d.last=p;}
       else if(d.k==='label')s.lo[d.key]=[d.orig[0]+p[0]-d.start[0],d.orig[1]+p[1]-d.start[1]];
       angList();}}
@@ -2814,7 +2892,9 @@ function angMove(e){
 function angUp(e){
   if(e&&e.pointerId!=null&&ANG.pid!=null&&e.pointerId!==ANG.pid)return;
   ANG.drag=null;ANG.pid=null;
-  if(ANG.cur&&ANG.cur.p.length>=shapeN(ANG.cur)){const done=ANG.cur;angPush();ANG.shapes.push(done);ANG.cur=null;angList();
+  if(ANG.cur&&ANG.cur.p.length>=shapeN(ANG.cur)){const done=ANG.cur;angPush();if(done.t==='vref')ANG.shapes=ANG.shapes.filter(x=>x.t!=='vref');ANG.shapes.push(done);ANG.cur=null;
+    if(done.t==='vref'){ANG.shapes.forEach(x=>{if(x.ax)axFix(x,1);});toast(W(`Plomada: cámara girada ${fmtRot(angRot())}. Tronco, pie, KOPS y líneas ya van corregidos.`,`Plumb line: camera rotated ${fmtRot(angRot())}. Trunk, foot, KOPS and lines are now corrected.`));}
+    angList();
     if(done.t==='bike'&&bikeKeys(done).includes('rodilla')&&!caseFemur())setTimeout(angAskFemur,80);}   // primera vez: pedir el fémur para poder calcular el KOPS
   angHint();angDraw();
 }
@@ -2867,6 +2947,7 @@ function angSave(back){   // back===true: guarda y vuelve a la grabación para e
 /* ---------- conexión de botones ---------- */
 function bindCapture(){
   const m=LS.get('cam_mode');if(m&&[...$('#cam-mode').options].some(o=>o.value===m))$('#cam-mode').value=m;
+  $('#cam-lvl-on').checked=LS.get('cam_lvl')!=='0';$('#cam-lvl-on').onchange=e=>{LS.set('cam_lvl',e.target.checked?'1':'0');LVL.ema=null;lvlTick();};
   {const g=LS.get('cam_grid');$('#cam-guides').checked=g!=='0'&&g!=='2';$('#cam-guides2').checked=g==='2';}
   const d=LS.get('cam_dur');if(d&&[...$('#cam-dur').options].some(o=>o.value===d))$('#cam-dur').value=d;
   $('#cam-close').onclick=camClose;
@@ -2903,7 +2984,7 @@ function bindCapture(){
   $('#ang-cal').onclick=angCalStart;$('#ang-flip').onclick=angMirror;
   const gset=g=>{ANG.grid=ANG.grid===g?0:g;LS.set('ang_grid',String(ANG.grid));angButtons();angDraw();};
   $('#ang-grid').onclick=()=>gset(1);$('#ang-grid2').onclick=()=>gset(2);
-  $('#ang-t-hline').onclick=()=>angSetTool('hline');$('#ang-t-vline').onclick=()=>angSetTool('vline');
+  $('#ang-t-hline').onclick=()=>angSetTool('hline');$('#ang-t-vref').onclick=()=>angSetTool('vref');$('#ang-t-vline').onclick=()=>angSetTool('vline');
   $('#ang-undo').onclick=angUndo;$('#ang-clear').onclick=()=>{if(ANG.shapes.length&&!confirm('¿Borrar todas las medidas de esta imagen?'))return;angPush();ANG.shapes=[];ANG.cur=null;angList();angHint();angDraw();};
   $('#ang-cancel').onclick=angClose;$('#ang-save').onclick=()=>angSave(false);$('#ang-back').onclick=()=>angSave(true);
   window.addEventListener('resize',()=>{if($('#m-ang').classList.contains('on')){angFit();angDraw();}if(camOpenNow())camGuides();});
@@ -2961,7 +3042,7 @@ const trkV=()=>TRK.mj||$('#trk-video');
 const trkImg=()=>TRK.mj?TRK.mj.cv:$('#trk-video');   // lo que se dibuja o se analiza
 function trkMjOff(){if(TRK.mj){TRK.mj.close();TRK.mj=null;}const c=$('#trk-mjc');if(c)c.style.display='none';$('#trk-video').style.display='';}
 function trkOnSeeked(){if(!TRK.playing){trkOverlay();trkTime();trkChartCursor();}}
-function trkEnable(on){['#trk-pos','#trk-prev','#trk-play','#trk-next','#trk-run','#trk-dl','#trk-mk-start'].forEach(s=>$(s).disabled=!on);$('#trk-save').disabled=!on||!!TRK.driveId;$('#trk-empty').style.display=on?'none':'';}
+function trkEnable(on){['#trk-pos','#trk-prev','#trk-play','#trk-next','#trk-run','#trk-dl','#trk-mk-start','#trk-vref'].forEach(s=>$(s).disabled=!on);$('#trk-save').disabled=!on||!!TRK.driveId;$('#trk-empty').style.display=on?'none':'';}
 function trkPlayBtn(){const b=$('#trk-play');if(b)b.textContent=TRK.playing?W('❚❚ Pausa','❚❚ Pause'):W('▶ Reproducir','▶ Play');}
 function trkSpeed(){return Math.max(.1,Math.min(1,(+$('#trk-speed').value||50)/100));}
 function trkSpeedLbl(){const s=Math.round(trkSpeed()*100),e=$('#trk-speed-v');if(e)e.textContent=s>=100?W('100 % · velocidad real','100% · real speed'):W(`${s} % · ${100-s} % más lento`,`${s}% · ${100-s}% slower`);}
@@ -3071,7 +3152,7 @@ async function trkSave(){
 }
 async function trkSaveRes(){   // resultados del seguimiento junto al vídeo (para reprocesar o comparar)
   if(!TRK.res||!TRK.driveId||!GD.ok)return;const fid=await trkFolder();const base=TRK.name.replace(/\.[^.]+$/,'');
-  const data={version:1,video:TRK.name,videoId:TRK.driveId,fps:TRK.fps,W:TRK.W,H:TRK.H,model:TRK.res.model,side:TRK.res.side,mediapipe:MP_VER,
+  const data={version:1,video:TRK.name,videoId:TRK.driveId,fps:TRK.fps,W:TRK.W,H:TRK.H,model:TRK.res.model,side:TRK.res.side,mediapipe:MP_VER,vref:TRK.vref||null,
     frames:TRK.res.frames.map(f=>f?Object.fromEntries(Object.entries(f).map(([k,p])=>[k,[+p[0].toFixed(5),+p[1].toFixed(5),+p[2].toFixed(3)]])):null)};
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
   const ex=(await GD.list(`'${fid}' in parents and name='${GD.esc(base+'_tracking.json')}' and trashed=false`,'files(id)'))[0];
@@ -3094,7 +3175,7 @@ async function trkOpenDrive(id,f){
     await trkLoad(new Blob([blob],{type:(f&&f.mimeType)||blob.type||'video/webm'}),f?f.name:'video.webm',fps,id);
     const base=(f?f.name:'').replace(/\.[^.]+$/,''),fid=await trkFolder();
     const j=(await GD.list(`'${fid}' in parents and name='${GD.esc(base+'_tracking.json')}' and trashed=false`,'files(id)'))[0];
-    if(j){const d=await GD.download(j.id,'json');if(d&&Array.isArray(d.frames)){TRK.res={model:d.model,side:d.side,frames:d.frames.map(fr=>fr?Object.fromEntries(Object.entries(fr).map(([k,p])=>[k,p])):null)};trkAnalyse();trkMsg(W('Vídeo y seguimiento guardado cargados.','Video and saved tracking loaded.'));}}
+    if(j){const d=await GD.download(j.id,'json');if(d&&Array.isArray(d.frames)){TRK.vref=d.vref||null;TRK.res={model:d.model,side:d.side,vref:d.vref||null,frames:d.frames.map(fr=>fr?Object.fromEntries(Object.entries(fr).map(([k,p])=>[k,p])):null)};trkAnalyse();trkMsg(W('Vídeo y seguimiento guardado cargados.','Video and saved tracking loaded.'));}}
   }catch(e){trkMsg(W('No se pudo abrir: ','Could not open: ')+e.message,1);}
 }
 
@@ -3138,10 +3219,11 @@ function trkSideOf(){const R=TRK.res;if(R.side==='L'||R.side==='R')return R.side
 function trkPts(f,side){if(!f)return null;const P={};BIKE_SETS.mp.forEach(k=>{const p=f[k+side];if(p)P[k]=[p[0]*TRK.W,p[1]*TRK.H];});return P;}
 function trkAnalyse(){
   const R=TRK.res,side=trkSideOf();R.useSide=side;const fem=caseFemur(),n=R.frames.length;
+  if(!TRK.vref&&R.vref)TRK.vref=R.vref;R.vref=TRK.vref||null;TRK.rot=TRK.vref?vrefRotOf(TRK.vref):0;trkVrefTxt();
   const S={};TRK_VARS.forEach(([k])=>S[k]=new Array(n).fill(null));S.kops=new Array(n).fill(null);S.footx=new Array(n).fill(null);
   R.frames.forEach((f,i)=>{const P=trkPts(f,side);if(!P)return;
     const shape={t:'bike',set:'mp',p:BIKE_SETS.mp.map(k=>P[k])};
-    bikeMeasures(shape,0,fem).forEach(m=>{if(S[m.key])S[m.key][i]=m.val;});
+    bikeMeasures(shape,0,fem,TRK.rot||0).forEach(m=>{if(S[m.key])S[m.key][i]=m.val;});
     if(P.hombro&&P.troc&&P.rodilla)S.cadera2[i]=angDeg(P.hombro,P.troc,P.rodilla);
     const fc=bikeFacing(bikePts(shape));if(P.talon&&P.puntera)S.footx[i]=fc*((P.talon[0]+P.puntera[0])/2);});
   // suavizado ligero: mediana de 5
@@ -3199,6 +3281,10 @@ function trkOverlay(){
   cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.style.width=r.width+'px';cv.style.height=r.height+'px';
   const g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
   if(TRK.W&&(TRK.mkPick||TRK.mk)){const s0=Math.min(cv.width/TRK.W,cv.height/TRK.H),ox0=(cv.width-TRK.W*s0)/2,oy0=(cv.height-TRK.H*s0)/2;mkDraw(g,p=>[ox0+p[0]*s0,oy0+p[1]*s0],dpr);}
+  if(TRK.W&&(TRK.vref||TRK.vrefPick)){const s0=Math.min(cv.width/TRK.W,cv.height/TRK.H),ox0=(cv.width-TRK.W*s0)/2,oy0=(cv.height-TRK.H*s0)/2,Q0=p=>[ox0+p[0]*s0,oy0+p[1]*s0],pts=(TRK.vref||TRK.vrefPick).map(Q0);   // plomada
+    g.strokeStyle=VREF_COL;g.fillStyle=VREF_COL;g.lineWidth=2*dpr;
+    if(pts.length===2){const dx=pts[1][0]-pts[0][0],dy=pts[1][1]-pts[0][1],n=Math.hypot(dx,dy)||1,E=cv.width+cv.height;g.setLineDash([8*dpr,6*dpr]);g.beginPath();g.moveTo(pts[0][0]-dx/n*E,pts[0][1]-dy/n*E);g.lineTo(pts[0][0]+dx/n*E,pts[0][1]+dy/n*E);g.stroke();g.setLineDash([]);}
+    pts.forEach(q=>{g.beginPath();g.arc(q[0],q[1],4*dpr,0,7);g.fill();});}
   if(!TRK.res||!$('#trk-showov').checked||!TRK.W)return;const f=TRK.res.frames[trkFrame()];const P=trkPts(f,TRK.res.useSide);if(!P)return;
   // el vídeo se muestra con object-fit: contain
   const s=Math.min(cv.width/TRK.W,cv.height/TRK.H),ox=(cv.width-TRK.W*s)/2,oy=(cv.height-TRK.H*s)/2,Q=p=>[ox+p[0]*s,oy+p[1]*s];
@@ -3296,7 +3382,16 @@ function mkPickEnd(){const P=TRK.mkPick;TRK.mkPick=null;$('#trk-stage').style.cu
   mkMsg(W(`${keys.length} puntos marcados. Pulsa «Seguir marcadores».`,`${keys.length} points marked. Press "Track markers".`)+(tex.length?W(` Sin pegatina visible (se sigue la textura): ${tex.join(', ')}.`,` No visible sticker (texture is tracked): ${tex.join(', ')}.`):''));trkOverlay();}
 function mkImgXY(e){const r=$('#trk-stage').getBoundingClientRect(),s=Math.min(r.width/TRK.W,r.height/TRK.H),ox=(r.width-TRK.W*s)/2,oy=(r.height-TRK.H*s)/2;
   return [(e.clientX-r.left-ox)/s,(e.clientY-r.top-oy)/s];}
+function trkVrefTxt(){const e=$('#trk-vref-v');if(!e)return;e.innerHTML=TRK.vrefPick?esc(W('Toca 2 puntos sobre la plomada o el marco de una puerta…','Tap 2 points on the plumb line or a door frame…'))
+  :TRK.vref?esc(W('Cámara girada ','Camera rotated ')+fmtRot(TRK.rot))+` · <a href="#" id="trk-vref-x">${esc(W('quitar','remove'))}</a>`:'';
+  const x=$('#trk-vref-x');if(x)x.onclick=ev=>{ev.preventDefault();TRK.vref=null;TRK.rot=0;if(TRK.res){TRK.res.vref=null;trkAnalyse();}trkVrefTxt();trkOverlay();};}
+function trkVrefStart(){if(!TRK.blob)return;trkPause();TRK.mkPick=null;TRK.mkFix=null;TRK.vrefPick=[];$('#trk-stage').style.cursor='crosshair';trkVrefTxt();}
 async function mkClick(e){
+  if(TRK.vrefPick){if(e.button!==0)return;e.preventDefault();const [x,y]=mkImgXY(e);if(x<0||y<0||x>TRK.W||y>TRK.H)return;TRK.vrefPick.push([x,y]);trkOverlay();
+    if(TRK.vrefPick.length>=2){const p=TRK.vrefPick;TRK.vrefPick=null;$('#trk-stage').style.cursor='';
+      if(Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1])<TRK.H*.1){toast(W('Toca dos puntos más separados de la vertical.','Tap two points further apart on the vertical.'),1);trkVrefTxt();return;}
+      TRK.vref=p;TRK.rot=vrefRotOf(p);if(TRK.res)trkAnalyse();trkVrefTxt();trkOverlay();
+      toast(W(`Plomada: cámara girada ${fmtRot(TRK.rot)}. Tronco, pie y KOPS corregidos.`,`Plumb line: camera rotated ${fmtRot(TRK.rot)}. Trunk, foot and KOPS corrected.`));}else trkVrefTxt();return;}
   if(!TRK.mkPick&&!TRK.mkFix)return;if(e.button!==0)return;e.preventDefault();const [x,y]=mkImgXY(e);if(x<0||y<0||x>TRK.W||y>TRK.H)return;
   const g=mkCtx(),m=mkInit(g,x,y);
   if(TRK.mkPick){const P=TRK.mkPick;if(trkFrame()!==P.k)await trkGo(P.k);P.pts[MK_KEYS[P.i][0]]=m;P.i++;mkAsk();trkOverlay();return;}
@@ -3371,7 +3466,7 @@ function mkBuild(){   // une marcadores y MediaPipe (cotejo) en el mismo formato
 function mkSeries(frames,side){   // ángulos fotograma a fotograma (sin suavizar) para el cotejo
   const fem=caseFemur(),S={};TRK_VARS.forEach(([k])=>S[k]=[]);
   frames.forEach((f,i)=>{TRK_VARS.forEach(([k])=>S[k][i]=null);if(!f)return;const P={};BIKE_SETS.mp.forEach(k=>{const p=f[k+side];if(p&&p[2]>.3)P[k]=[p[0]*TRK.W,p[1]*TRK.H];});
-    bikeMeasures({t:'bike',set:'mp',p:BIKE_SETS.mp.map(k=>P[k])},0,fem).forEach(m=>{if(S[m.key])S[m.key][i]=m.val;});
+    bikeMeasures({t:'bike',set:'mp',p:BIKE_SETS.mp.map(k=>P[k])},0,fem,TRK.rot||0).forEach(m=>{if(S[m.key])S[m.key][i]=m.val;});
     if(P.hombro&&P.troc&&P.rodilla)S.cadera2[i]=angDeg(P.hombro,P.troc,P.rodilla);});return S;}
 function mkCompare(onlyMk,mp,ms,cnt,n){
   const box=$('#trk-mk-cmp');if(!box)return;const M=TRK.mk,keys=Object.keys(M.pos),f1=x=>fmt(x,1),pc=x=>Math.round(100*x/n)+' %';
@@ -3389,10 +3484,10 @@ function mkDraw(g,Q,dpr){   // anillos de las pegatinas (amarillo = seguida, roj
       g.font=`600 ${11*dpr}px Roboto, Arial`;g.fillStyle='#facc15';g.fillText(mkLab(k),q[0]+10*dpr,q[1]-8*dpr);});return;}
   const M=TRK.mk;if(!M||!M.pos||!$('#trk-showov').checked)return;const k=trkFrame();
   Object.keys(M.pos).forEach(key=>{const A=M.pos[key];if(!isFinite(A[2*k]))return;const q=Q([A[2*k],A[2*k+1]]);g.strokeStyle=M.ok[key][k]?'#facc15':'#ef4444';g.lineWidth=1.6*dpr;g.beginPath();g.arc(q[0],q[1],7*dpr,0,7);g.stroke();});}
-function mkReset(){const cb=$('#trk-mk-cmp');if(cb)cb.innerHTML='';TRK.mk=null;TRK.mkPick=null;TRK.mkFix=null;TRK.mpFrames=null;const r=$('#trk-mk-run');if(r)r.disabled=true;['#trk-mk-skip','#trk-mk-done'].forEach(s=>{const e=$(s);if(e)e.style.display='none';});mkFixList();mkMsg('');}
+function mkReset(){TRK.vref=null;TRK.rot=0;TRK.vrefPick=null;trkVrefTxt();const cb=$('#trk-mk-cmp');if(cb)cb.innerHTML='';TRK.mk=null;TRK.mkPick=null;TRK.mkFix=null;TRK.mpFrames=null;const r=$('#trk-mk-run');if(r)r.disabled=true;['#trk-mk-skip','#trk-mk-done'].forEach(s=>{const e=$(s);if(e)e.style.display='none';});mkFixList();mkMsg('');}
 function bindMarkers(){
   $('#trk-stage').addEventListener('pointerdown',mkClick);
-  $('#trk-mk-start').onclick=mkStart;$('#trk-mk-chk').onchange=()=>{if(TRK.mk&&TRK.mk.pos)mkBuild();};
+  $('#trk-mk-start').onclick=mkStart;$('#trk-vref').onclick=trkVrefStart;$('#trk-mk-chk').onchange=()=>{if(TRK.mk&&TRK.mk.pos)mkBuild();};
   $('#trk-mk-skip').onclick=()=>{const P=TRK.mkPick;if(!P)return;P.i++;mkAsk();};
   $('#trk-mk-done').onclick=()=>{if(TRK.mkPick)mkPickEnd();};
   $('#trk-mk-run').onclick=()=>{const M=TRK.mk;if(!M)return;M.pos=null;M.pts=mkClone(M.pick);mkTrack(Object.keys(M.pts),M.k0);};
