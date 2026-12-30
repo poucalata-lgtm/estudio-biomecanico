@@ -235,6 +235,14 @@ table.r-t td small{color:#777;font-size:7.6pt;display:block}
 .r-img img{display:block;margin:1.5mm auto 0;max-width:100%;max-height:105mm}
 .r-pair{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-bottom:4mm;break-inside:avoid;page-break-inside:avoid}
 .r-pair .r-img img{max-height:100mm}
+.r-cell{min-width:0;border-radius:6px}.r-cell .r-img{cursor:grab}
+.r-edit{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 3mm;font-size:13px;color:#64748b}
+.r-newrow{display:none}
+#report.dragging .r-cell{outline:2px dashed #cbd5e1;outline-offset:2px}#report.dragging .r-cell:empty,#report.dragging .r-newrow{min-height:28mm}
+#report.dragging .r-newrow{display:grid}#report .r-cell.over{outline:3px solid #2563eb!important;outline-offset:2px;background:#eff6ff}
+#report .r-cell.src{opacity:.45}
+#report.pdfmode .r-edit,#report.pdfmode .r-newrow{display:none!important}
+@media print{.r-edit,.r-newrow{display:none!important}}
 .r-foot{text-align:center;color:#777;font-size:8pt;margin-top:6mm;text-transform:uppercase;letter-spacing:.06em}
 .r-ref{color:#aaa;font-size:7.5pt;text-align:right;margin-top:3mm}
 .pb{break-before:page;page-break-before:always}
@@ -1585,9 +1593,7 @@ function renderReport(){setTimeout(renderRepTools2,0);
       dynRows.map(([c,l,u])=>`<tr><td>${esc(T(l))} (${u})</td>${['pre_i','pre_d','post_i','post_d'].map(s=>`<td>${fmt(num(v[`r_${c}_${s}`]),1)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   const mods=MODS.map(([c,l])=>line(l,modText(c,LANG)));
-  const pairs=(()=>{const P=imgPairs().map(p=>({p}));if(!$('#opt-dual').checked)return P;
-    const isMid=x=>x.p.some(i=>i&&imgPhase(i)==='mid'),B=P.filter(x=>!isMid(x));
-    return [...B.map(x=>({p:x.p,m:'c'})),...B.map(x=>({p:x.p,m:'a'})),...P.filter(isMid)];})();
+  const lay=repLayout(),pairs=lay.rows;
 
   $('#report').innerHTML=`
   <div class="rp">
@@ -1633,12 +1639,46 @@ function renderReport(){setTimeout(renderRepTools2,0);
     ${block('Resumen de modificaciones realizadas',mods)}
     ${block('Recomendaciones',[paraL(TL(v.rec_txt)),v.ej_txt?`<p style="margin-top:2mm">${linkify(esc(v.ej_txt)).replace(/\n/g,'<br>')}</p>`:'',prestHTML(v)])}
     `}
-    ${pairs.length?`<div class="pb"></div><div class="r-bar big">Imágenes</div><div class="r-pairs">${pairs.map(({p:pr,m})=>`<div class="r-pair">${pr.map(i=>i?`<div class="r-img"><div class="r-bar">${esc(T(i.cap))}${m==='c'?W(' · sin marcadores',' · without markers'):m==='a'?W(' · con marcadores',' · with markers'):''}</div><img src="${safeImg(repImg(i,m))}"${repAnn(m)&&i.ann&&i.base?` data-ri="${CUR.imgs.indexOf(i)}"`:''}${repFlip(i,m)?' style="transform:scaleX(-1)"':''}></div>`:'<div></div>').join('')}</div>`).join('')}</div>`:''}
+    ${pairs.length?`<div class="pb"></div><div class="r-bar big">Imágenes</div><div class="r-edit" data-notr><span>${esc(W('✋ Arrastra una foto para cambiarla de sitio: encima de otra se intercambian; en un hueco vacío, se mueve.','✋ Drag a photo to move it: onto another one they swap; onto an empty space it moves.'))}</span>${lay.custom?`<button type="button" class="btn sm" id="rep-lay-x">↺ ${esc(W('Volver a la disposición predefinida','Back to the default layout'))}</button>`:''}</div><div class="r-pairs">${pairs.map((r,y)=>`<div class="r-pair">${r.map((c,x)=>`<div class="r-cell" data-cell="${y},${x}">${c?repImgHTML(c.i,c.m):''}</div>`).join('')}</div>`).join('')}<div class="r-pair r-newrow"><div class="r-cell" data-cell="${pairs.length},0"></div><div class="r-cell" data-cell="${pairs.length},1"></div></div></div>`:''}
     <div class="r-foot">${esc(TL(S.footer))}</div>
     <div class="r-ref">Ref. ${esc(CUR.id)}</div>
   </div>`;
-  REP_READY=repEnImgs();
+  REP_READY=repEnImgs();repBindDrag(lay);
 }
+/* ---------- Disposición de las fotos en el informe ----------
+   Predefinida: inicial a la izquierda y final a la derecha; si solo hay iniciales o solo finales, de dos en dos.
+   Al arrastrar se guarda en el estudio (CUR.rep_lay: n = normal, d = con y sin marcadores). */
+function repImgHTML(i,m){return `<div class="r-img" draggable="true"><div class="r-bar">${esc(T(i.cap))}${m==='c'?W(' · sin marcadores',' · without markers'):m==='a'?W(' · con marcadores',' · with markers'):''}</div><img draggable="false" src="${safeImg(repImg(i,m))}"${repAnn(m)&&i.ann&&i.base?` data-ri="${CUR.imgs.indexOf(i)}"`:''}${repFlip(i,m)?' style="transform:scaleX(-1)"':''}></div>`;}
+const repTok=c=>c?c.i.rid+'|'+(c.m||''):null;
+function repDefault(){
+  const isMid=p=>p.some(i=>i&&imgPhase(i)==='mid'),P=imgPairs();let B=P.filter(p=>!isMid(p));const M=P.filter(isMid);
+  if(B.length>1&&(B.every(p=>!p[0])||B.every(p=>!p[1]))){const L=B.map(p=>p[0]||p[1]);B=[];for(let j=0;j<L.length;j+=2)B.push([L[j],L[j+1]||null]);}   // una sola fase: en horizontal
+  else if(B.length===1&&!B[0][0])B=[[B[0][1],null]];
+  const cell=(p,m)=>p.map(i=>i?{i,m}:null);
+  return $('#opt-dual').checked?[...B.map(p=>cell(p,'c')),...B.map(p=>cell(p,'a')),...M.map(p=>cell(p))]:[...B,...M].map(p=>cell(p));}
+function repLayout(){
+  CUR.imgs.forEach(im=>{if(im.src&&!im.rid)im.rid=Math.random().toString(36).slice(2,9);});
+  const def=repDefault(),key=$('#opt-dual').checked?'d':'n',sv=CUR.rep_lay&&CUR.rep_lay[key];if(!sv)return {rows:def,key,custom:false};
+  const pool=new Map();def.flat().forEach(c=>{if(c)pool.set(repTok(c),c);});
+  const take=t=>{const c=pool.get(t)||null;if(c)pool.delete(t);return c;};
+  const rows=sv.map(r=>[take(r[0]),take(r[1])]).filter(r=>r[0]||r[1]);
+  def.forEach(r=>{const q=r.map(c=>c&&pool.has(repTok(c))?c:null);if(q[0]||q[1])rows.push(q);});   // fotos añadidas después de recolocar
+  return {rows,key,custom:true};}
+function repKeep(){const el=$('#report'),y=window.scrollY;el.style.minHeight=el.offsetHeight+'px';renderReport();window.scrollTo(0,y);
+  Promise.resolve(REP_READY).then(()=>setTimeout(()=>{el.style.minHeight='';window.scrollTo(0,y);},150));}
+function repBindDrag(lay){
+  const el=$('#report'),x=$('#rep-lay-x');let from=null;
+  if(x)x.onclick=()=>{delete CUR.rep_lay[lay.key];setDirty(true);scheduleDraft();repKeep();};
+  const pos=c=>c.dataset.cell.split(',').map(Number),end=()=>{from=null;el.classList.remove('dragging');el.querySelectorAll('.over,.src').forEach(n=>n.classList.remove('over','src'));};
+  el.querySelectorAll('.r-cell').forEach(c=>{
+    c.ondragstart=e=>{from=pos(c);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','foto');setTimeout(()=>{if(from){el.classList.add('dragging');c.classList.add('src');}},0);};
+    c.ondragend=end;
+    c.ondragover=e=>{if(!from)return;e.preventDefault();e.dataTransfer.dropEffect='move';if(!c.classList.contains('over')){el.querySelectorAll('.over').forEach(n=>n.classList.remove('over'));c.classList.add('over');}};
+    c.ondragleave=e=>{if(!c.contains(e.relatedTarget))c.classList.remove('over');};
+    c.ondrop=e=>{if(!from)return;e.preventDefault();const [y0,x0]=from,[y1,x1]=pos(c);end();if(y0===y1&&x0===x1)return;
+      const rows=lay.rows.map(r=>r.map(repTok));while(rows.length<=y1)rows.push([null,null]);
+      const t=rows[y1][x1];rows[y1][x1]=rows[y0][x0];rows[y0][x0]=t;
+      CUR.rep_lay={...(CUR.rep_lay||{}),[lay.key]:rows.filter(r=>r[0]||r[1])};setDirty(true);scheduleDraft();repKeep();};});}
 
 /* ====================================================================
    EXPORTACIÓN ANONIMIZADA
