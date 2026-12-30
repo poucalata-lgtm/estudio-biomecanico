@@ -982,6 +982,7 @@ const SIMPLE_SECTIONS=[
    AJUSTES
    ==================================================================== */
 const SETTINGS_DEF={
+  exlib:'',
   report_title:'Informe de estudio biomecánico',
   header_right:'',
   studio_title:'Estudio',
@@ -997,7 +998,7 @@ const SET_FIELDS=[
   ['report_title','Título superior','text',1],['header_right','Marca (arriba a la derecha)','text',1],['color','Color de barras','color',1],
   ['studio_title','Título bloque estudio','text',1],['id_prefix','Prefijo del código de estudio','text',1],['logo','Logo (imagen)','logo',1],
   ['studio','Bloque del estudio','textarea',3],['tech','Bloque del técnico de fit — si sois varios, empieza cada uno con una línea “## Nombre”','textarea',3],
-  ['rec_default','Recomendaciones por defecto en estudios nuevos','textarea',3],['footer','Pie del informe','text',3]
+  ['rec_default','Recomendaciones por defecto en estudios nuevos','textarea',3],['exlib','Biblioteca de vídeos de ejercicios aprobados — una línea por ejercicio: «Estirar cuádriceps | https://…». Se añaden solos a las recomendaciones de ese ejercicio','textarea',3],['footer','Pie del informe','text',3]
 ];
 let SETTINGS={...SETTINGS_DEF};
 
@@ -1269,7 +1270,7 @@ function antroWarn(){
 }
 function refreshCalc(){
   $$('#form [data-dep]').forEach(el=>{el.style.display=String(CUR.v[el.dataset.dep])===el.dataset.depv?'':'none';});
-  calSync();
+  calSync();recToolsSync();
   antroWarn();
   $$('[data-calc]').forEach(el=>{const k=el.dataset.calc,r=CALCS[k](CUR.v);el.value=r===null?'':typeof r==='string'?r:fmt(r,k.startsWith('ratio')?3:k.startsWith('wkg')?2:1);});
   MEAS.forEach(([c])=>{const td=$(`[data-md="${c}"]`);if(td)td.innerHTML=dspan(delta(c));const sh=$(`[data-show="m_${c}_pre"]`);if(sh)sh.textContent=num(CUR.v[`m_${c}_pre`])===null?'':fmt(num(CUR.v[`m_${c}_pre`]),2);});
@@ -1385,6 +1386,99 @@ const PREST_EJ='Sillín Prologo Dimension 143 mm · 87 € PVP (Deporvillage / D
 const PREST_MSG='El siguiente material se le ha prestado y deberá ser devuelto, o abonado su precio (detallado a continuación), en el plazo acordado durante el estudio o, como máximo, en un mes desde la fecha de realización del estudio:';
 function prestHTML(v){if(!v.prestado)return '';return `<p class="r-prest"><b>* ${esc(TL((v.prest_msg||'').trim()||PREST_MSG))}</b>${v.prest_txt?'<br>'+esc(v.prest_txt).replace(/\n/g,'<br>'):''}</p>`;}
 function para(t){return t?`<p>${esc(t).replace(/\n/g,'<br>')}</p>`:''}
+/* ---------- RECOMENDACIONES AUTOMÁTICAS a partir de la valoración funcional ----------
+   Solo se usa lo marcado con * : se toma la frase que termina en el asterisco, se reconoce de qué se trata
+   (tobillo, cuádriceps, psoas…) y el lado, y se escribe la recomendación en «Ejercicios propuestos».
+   Si en la biblioteca de vídeos aprobados (⚙ Ajustes) hay uno para ese ejercicio, se añade su enlace. */
+const VF_TXT=[['dfx_txt','Movilidad de tobillos'],['sup_txt','Sentadilla unipodal'],['sp_txt','Sentadilla profunda'],['hombro_txt','Movilidad de hombro'],['isq_txt','Flexibilidad isquiosural'],['thomas_txt','Test de Thomas'],['vf_txt','Otras observaciones']];
+const nrm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const REC_RULES=[   // [id, expresión, texto (lado)]
+  ['tobillo',/tobill|dorsiflex|\bdfx\b/,(s,x)=>`Introducir ejercicios para ganar dorsiflexión de tobillo${s.leg}${x.diff?', especialmente para tratar de reducir la diferencia entre ambas piernas':''}`],
+  ['cuadriceps',/cuadricep|recto femoral|\brf\b/,s=>`Estirar cuádriceps${s.leg}`],
+  ['psoas',/psoas|flexor(es)? de (la )?cadera|iliopsoas/,s=>`Estirar flexores de cadera (psoas)${s.leg}`],
+  ['tfl',/\btfl\b|cintilla|fascia lata/,s=>`Estirar TFL y cintilla iliotibial${s.leg}`],
+  ['isquios',/isquio/,s=>`Estirar isquiosurales${s.leg}`],
+  ['gemelos',/gemel|soleo|triceps sural/,s=>`Estirar gemelos y sóleo${s.leg}`],
+  ['piramidal',/piramidal|piriforme/,s=>`Estirar piramidal${s.leg}`],
+  ['hombro_ri',/rotacion interna/,s=>`Ejercicios de movilidad de rotación interna${s.sh||' de hombro'}`],
+  ['hombro_re',/rotacion externa/,s=>`Ejercicios de movilidad de rotación externa${s.sh||' de hombro'}`],
+  ['pectoral',/pectoral/,s=>'Estirar pectoral'],
+  ['gluteo',/valgo|rodilla (hacia|se va hacia) dentro|caida de (la )?cadera|trendelenburg|glute/,s=>`Fortalecer glúteo medio y trabajar el control de rodilla en apoyo unipodal${s.leg}`],
+  ['anteversion',/anteversion/,s=>'Trabajo de control lumbopélvico: core (retroversión activa de la pelvis) y estiramiento de flexores de cadera'],
+  ['retroversion',/retroversion/,s=>'Trabajo de movilidad lumbopélvica y estiramiento de isquiosurales'],
+  ['core',/\bcore\b|lumbar|abdominal|estabilidad (de )?(la )?pelvis/,s=>'Trabajo de core y estabilidad lumbopélvica'],
+  ['rot_tibial',/rotacion tibial/,s=>`Ejercicios de control de la rotación tibial${s.leg}`],
+  ['pie',/arco|cavo|plano|pronac|supinac/,s=>`Trabajo de musculatura intrínseca del pie${s.leg}`],
+  ['hombro',/hombro/,s=>`Ejercicios de movilidad${s.sh||' de hombro'}`],
+];
+const REC_FIELD_DEF={dfx_txt:'tobillo',isq_txt:'isquios',hombro_txt:'hombro',sup_txt:'gluteo'};
+function recSide(t){const x=nrm(t);if(/bilateral|ambos|ambas|las dos|los dos/.test(x))return '';
+  const L=/izq|izd|\biz\b/.test(x),R=/dch|derech|\bdr\b/.test(x);return L&&!R?'izquierda':R&&!L?'derecha':'';}
+function recSideTxt(sd){return {leg:sd?` en pierna ${sd}`:'',sh:sd?` del hombro ${sd==='derecha'?'derecho':'izquierdo'}`:''};}
+function recRule(t,key){const x=nrm(t);const r=REC_RULES.find(([,re])=>re.test(x));return r||(key&&REC_FIELD_DEF[key]?REC_RULES.find(q=>q[0]===REC_FIELD_DEF[key]):null);}
+function recLib(){const m=[];String(SETTINGS.exlib||'').split('\n').forEach(l=>{const i=l.lastIndexOf('|');if(i<0)return;const name=l.slice(0,i).trim(),url=l.slice(i+1).trim();if(name&&/^https?:\/\//i.test(url)){const r=recRule(name);m.push({name,url,id:r?r[0]:null});}});return m;}
+function recFind(lib,id,text){const n=nrm(text);return lib.find(e=>nrm(e.name)===n)||lib.find(e=>id&&e.id===id);}
+function recGenerate(v){
+  const out=[],seen=new Set(),lib=recLib(),miss=[];
+  VF_TXT.forEach(([k,lab])=>{const t=String(v[k]||'');if(!t.includes('*'))return;let last=0;
+    for(let i=0;i<t.length;i++){if(t[i]!=='*')continue;
+      let seg=t.slice(last,i);const cut=Math.max(seg.lastIndexOf(','),seg.lastIndexOf(';'),seg.lastIndexOf('.'),seg.lastIndexOf(' y '),seg.lastIndexOf('\n'));
+      const clause=(cut>=0?seg.slice(cut+(seg.slice(cut,cut+3)===' y '?3:1)):seg).trim();last=i+1;if(!clause)continue;
+      const r=recRule(clause,k);if(!r){miss.push(`${lab}: ${clause}`);continue;}
+      let sd=recSide(clause),diff=false;
+      if(r[0]==='tobillo'){   // números de los dos lados: en el texto o en los campos de la ficha completa
+        const nums={};nrm(t).replace(/(\d+(?:[.,]\d+)?)\s*[º°o]?\s*(izq\w*|izd\w*|dch\w*|derech\w*)/g,(_,n,s)=>{nums[/^(izq|izd)/.test(s)?'i':'d']=parseFloat(n.replace(',','.'));});
+        if(nums.i==null&&v.dfx_i)nums.i=parseFloat(String(v.dfx_i).replace(',','.'));if(nums.d==null&&v.dfx_d)nums.d=parseFloat(String(v.dfx_d).replace(',','.'));
+        diff=!!(sd&&nums.i!=null&&nums.d!=null&&Math.abs(nums.i-nums.d)>=1);}
+      let txt=r[2](recSideTxt(sd),{diff});const key=nrm(txt);if(seen.has(key))continue;seen.add(key);
+      const e=recFind(lib,r[0],txt);out.push('*'+txt+(e?` → ${e.url}`:''));}});
+  return {lines:out,miss};}
+function recApply(){
+  if(!CUR)return;const g=recGenerate(CUR.v);
+  if(!g.lines.length&&!g.miss.length)return toast(W('No hay nada marcado con * en la valoración funcional.','Nothing is marked with * in the functional assessment.'),1);
+  const cur=String(CUR.v.ej_txt||'').trim(),have=new Set(cur.split('\n').map(l=>nrm(l.replace(/→.*$/,'').replace(/^[*\-•]\s*/,'')).trim()).filter(Boolean));
+  const add=g.lines.filter(l=>!have.has(nrm(l.replace(/→.*$/,'').replace(/^\*/,'')).trim()));
+  const miss=g.miss.map(m=>'*'+W('Revisar: ','Check: ')+m);
+  const lines=add.concat(miss.filter(l=>!have.has(nrm(l.slice(1)).trim())));
+  if(!lines.length)return toast(W('Las recomendaciones ya estaban en «Ejercicios propuestos».','The recommendations were already in "Proposed exercises".'));
+  CUR.v.ej_txt=(cur?cur+'\n':'')+lines.join('\n');const el=document.querySelector('#form [data-k="ej_txt"]');if(el){el.value=CUR.v.ej_txt;el.dispatchEvent(new Event('input',{bubbles:true}));}
+  setDirty(true);scheduleDraft();recToolsSync();
+  toast(W(`Añadidas ${lines.length} línea(s) en «Ejercicios propuestos»${miss.length?' (las de «Revisar» no las he reconocido: redáctalas tú)':''}. Revísalas antes del informe.`,`Added ${lines.length} line(s) to "Proposed exercises". Check them before the report.`));
+  if(el)el.scrollIntoView({behavior:'smooth',block:'center'});}
+async function recSaveLinks(){   // las líneas con enlace pasan a la biblioteca de vídeos aprobados
+  const lines=String(CUR.v.ej_txt||'').split('\n').map(l=>l.trim()).filter(l=>/https?:\/\//i.test(l));
+  if(!lines.length)return toast(W('Pega el enlace del vídeo al final de la línea del ejercicio (por ejemplo «*Estirar cuádriceps → https://…») y vuelve a pulsar.','Paste the video link at the end of the exercise line and press again.'),1);
+  let lib=String(SETTINGS.exlib||'').split('\n').filter(l=>l.trim());const added=[];
+  lines.forEach(l=>{const url=(l.match(/https?:\/\/\S+/i)||[''])[0],name=l.replace(/https?:\/\/\S+/ig,'').replace(/^[*\-•]\s*/,'').replace(/[→:\-–\s]+$/,'').trim();if(!name||!url)return;
+    const r=recRule(name),id=r?r[0]:null;lib=lib.filter(x=>{const i=x.lastIndexOf('|'),n=x.slice(0,i).trim();const rr=recRule(n);return !(nrm(n)===nrm(name)||(id&&rr&&rr[0]===id));});
+    lib.push(`${name} | ${url}`);added.push(name);});
+  if(!added.length)return;
+  if(!confirm(W(`¿Guardar como vídeos aprobados?\n\n${added.join('\n')}\n\nSe usarán automáticamente en los próximos estudios (y los verá tu compañero si Drive está conectado).`,`Save as approved videos?\n\n${added.join('\n')}`)))return;
+  SETTINGS.exlib=lib.join('\n');await DB.put('kv',SETTINGS,'settings');if(GD.ok){try{await driveSaveSettings();}catch(e){}}
+  recToolsSync();toast(W(`Biblioteca: ${added.length} vídeo(s) guardado(s).`,`Library: ${added.length} video(s) saved.`));}
+function recSearch(){   // busca en YouTube la línea donde está el cursor
+  const el=document.querySelector('#form [data-k="ej_txt"]');const t=el?el.value:'';let pos=el?el.selectionStart:0;
+  const a=t.lastIndexOf('\n',Math.max(0,pos-1))+1,b=(t.indexOf('\n',pos)+1||t.length+1)-1;let line=t.slice(a,b).replace(/https?:\/\/\S+/g,'').replace(/[*→]/g,'').trim();
+  if(!line){const g=recGenerate(CUR.v);line=(g.lines[0]||'').replace(/[*→]/g,'').replace(/https?:\/\/\S+/g,'').trim();}
+  if(!line)return toast(W('Pon el cursor en la línea del ejercicio que quieres buscar.','Put the cursor on the exercise line to search.'),1);
+  window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(line.replace(/ en pierna (derecha|izquierda)| del hombro (derecho|izquierdo)/,'')+' ejercicio'),'_blank','noopener');}
+function recToolsSync(){
+  if(!CUR)return;
+  // botón bajo la valoración funcional
+  const a=document.querySelector('#form [data-k="thomas_txt"]')||document.querySelector('#form [data-k="dfx_txt"]');const fa=a&&a.closest('.f');
+  if(fa){const grid=fa.parentNode;let b=grid.querySelector('.rec-gen');if(!b){b=document.createElement('div');b.className='f w3 rec-gen';b.dataset.notr='';
+      b.innerHTML=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sm pri">✨ ${esc(W('Redactar recomendaciones con lo marcado con *','Write recommendations from items marked with *'))}</button><span class="note" style="margin:0">${esc(W('Marca con * lo que quieras trabajar (p. ej. «44º derecha*», «tensión cuádriceps*»).','Mark with * what needs work.'))}</span></div>`;
+      grid.appendChild(b);b.querySelector('button').onclick=recApply;}}
+  // herramientas bajo «Ejercicios propuestos»
+  const e=document.querySelector('#form [data-k="ej_txt"]');const fe=e&&e.closest('.f');
+  if(fe){let t=fe.parentNode.querySelector('.rec-tools');if(!t){t=document.createElement('div');t.className='f w3 rec-tools';t.dataset.notr='';fe.after(t);}
+    const n=recLib().length;
+    t.innerHTML=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sm" data-r="gen">✨ ${esc(W('Desde la valoración (*)','From the assessment (*)'))}</button><button type="button" class="btn sm" data-r="yt">🔎 ${esc(W('Buscar vídeo de la línea del cursor','Search video for the line at the cursor'))}</button><button type="button" class="btn sm" data-r="save">📚 ${esc(W('Guardar enlaces como aprobados','Save links as approved'))}</button><span class="note" style="margin:0">${esc(W(`Biblioteca: ${n} vídeo${n===1?'':'s'} aprobado${n===1?'':'s'} (⚙ Ajustes). Los enlaces salen como «▶ Ver vídeo» en el informe y se pueden pulsar en el PDF.`,`Library: ${n} approved video(s). Links show as "▶ Watch video" in the report and are clickable in the PDF.`))}</span></div>`;
+    t.querySelector('[data-r="gen"]').onclick=recApply;t.querySelector('[data-r="yt"]').onmousedown=ev=>ev.preventDefault();t.querySelector('[data-r="yt"]').onclick=recSearch;t.querySelector('[data-r="save"]').onclick=recSaveLinks;}}
+// En el informe: los enlaces se pueden pulsar (también en el PDF)
+function linkify(h){return h.replace(/(https?:\/\/[^\s<]+)/g,(u)=>{const yt=/youtu\.?be/i.test(u);return `<a href="${u}" target="_blank" rel="noopener" style="color:#1d4ed8;font-weight:600;text-decoration:underline">${yt?'▶ '+W('Ver vídeo','Watch video'):'🔗 '+W('Enlace','Link')}</a>`;}).replace(/\s*→\s*(<a )/g,' $1');}
+function paraL(t){return t?`<p>${linkify(esc(t)).replace(/\n/g,'<br>')}</p>`:''}
+
 
 function simpleBody(v){
   const N={sil_alt:'(medida desde el centro del eje del pedalier hasta la parte superior del sillín en el ancho de 80 mm)',alc:'(medida desde el ancho de 80 mm del sillín o su centro, hasta el centro del tornillo de la dirección)'};
@@ -1398,7 +1492,7 @@ function simpleBody(v){
    +block('Hipótesis biomecánica',[para(v.hip_txt?'- '+v.hip_txt:'')])
    +block('Resumen de modificaciones realizadas',MODS.filter(m=>m[0]!=='otros').map(([c,l])=>line(l,modText(c,LANG))))
    +block('Medidas finales',[ml('Altura de sillín en cm',mtxt(v,'sil_alt','post',2),N.sil_alt),ml('Alcance en cm',mtxt(v,'alc','post',2),N.alc)])
-   +block('Recomendaciones',[para(TL(v.rec_txt)),v.ej_txt?`<p style="margin-top:2mm">${esc(v.ej_txt).replace(/\n/g,'<br>')}</p>`:'',prestHTML(v)]);
+   +block('Recomendaciones',[paraL(TL(v.rec_txt)),v.ej_txt?`<p style="margin-top:2mm">${linkify(esc(v.ej_txt)).replace(/\n/g,'<br>')}</p>`:'',prestHTML(v)]);
 }
 function pdfName(){
   const v=CUR.v; const slug=t=>(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');
@@ -1533,7 +1627,7 @@ function renderReport(){setTimeout(renderRepTools2,0);
     ${dynHTMLr}
     ${block('Hipótesis biomecánica',[para(v.hip_txt?'- '+v.hip_txt:(rv('hip')?'- '+rv('hip'):''))])}
     ${block('Resumen de modificaciones realizadas',mods)}
-    ${block('Recomendaciones',[para(TL(v.rec_txt)),v.ej_txt?`<p style="margin-top:2mm">${esc(v.ej_txt).replace(/\n/g,'<br>')}</p>`:'',prestHTML(v)])}
+    ${block('Recomendaciones',[paraL(TL(v.rec_txt)),v.ej_txt?`<p style="margin-top:2mm">${linkify(esc(v.ej_txt)).replace(/\n/g,'<br>')}</p>`:'',prestHTML(v)])}
     `}
     ${pairs.length?`<div class="pb"></div><div class="r-bar big">Imágenes</div><div class="r-pairs">${pairs.map(({p:pr,m})=>`<div class="r-pair">${pr.map(i=>i?`<div class="r-img"><div class="r-bar">${esc(T(i.cap))}${m==='c'?W(' · sin marcadores',' · without markers'):m==='a'?W(' · con marcadores',' · with markers'):''}</div><img src="${safeImg(repImg(i,m))}"${repAnn(m)&&i.ann&&i.base?` data-ri="${CUR.imgs.indexOf(i)}"`:''}${repFlip(i,m)?' style="transform:scaleX(-1)"':''}></div>`:'<div></div>').join('')}</div>`).join('')}</div>`:''}
     <div class="r-foot">${esc(TL(S.footer))}</div>
