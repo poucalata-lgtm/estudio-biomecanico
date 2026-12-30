@@ -452,6 +452,8 @@ body.pdfcap .repwrap{display:block;padding:0}
   </div>
 </div>
 
+<div class="modal" id="m-wa" data-notr><div class="box" id="wa-box"></div></div>
+
 <!-- ================= CÁMARA / VÍDEO / VISOR ================= -->
 <div class="modal" id="m-cam">
   <div class="box wide">
@@ -993,7 +995,34 @@ const SIMPLE_SECTIONS=[
 /* ====================================================================
    AJUSTES
    ==================================================================== */
+const WA_TPL=`¡Hola {nombre}! 👋
+
+Aquí tienes el informe de tu estudio biomecánico 📄
+
+*Por refrescarte la memoria:* empezamos con una breve entrevista y una valoración funcional de tu movilidad, flexibilidad y fuerza. Después tomamos las medidas de tu posición de partida con nuestro sistema de captura de movimiento y análisis cinemático de alta precisión. Y desde ahí, con nuestra experiencia como biomecánicos y graduados en Ciencias del Deporte, fuimos ajustando la bici a ti.
+
+{cambios}
+
+En el PDF tienes las medidas finales que te llevas en la bici{ejercicios} 💪
+
+Dale una leída con calma y cualquier pregunta me dices.
+
+Ya has pasado por las manos de *Aero Cycling Project*, así que avisa a tu grupeta: que se preparen, que ahora vas a volar 🚀 Y si te ha gustado la experiencia, ¡compártela con ellos!`;
+const WA_TPL_EN=`Hi {nombre}! 👋
+
+Here is your bike fit report 📄
+
+*A quick recap:* we started with a short interview and a functional assessment of your mobility, flexibility and strength. Then we measured your starting position with our high-precision motion capture and kinematic analysis system. From there, with our experience as biomechanists and Sport Science graduates, we adjusted the bike to you.
+
+{cambios}
+
+In the PDF you have the final measurements of your bike{ejercicios} 💪
+
+Have a read and let me know if you have any questions.
+
+You have now been through the hands of *Aero Cycling Project*, so warn your riding mates: you are about to fly 🚀 And if you enjoyed the experience, share it with them!`;
 const SETTINGS_DEF={
+  wa_tpl:WA_TPL,
   exlib:'',
   report_title:'Informe de estudio biomecánico',
   header_right:'',
@@ -1010,7 +1039,7 @@ const SET_FIELDS=[
   ['report_title','Título superior','text',1],['header_right','Marca (arriba a la derecha)','text',1],['color','Color de barras','color',1],
   ['studio_title','Título bloque estudio','text',1],['id_prefix','Prefijo del código de estudio','text',1],['logo','Logo (imagen)','logo',1],
   ['studio','Bloque del estudio','textarea',3],['tech','Bloque del técnico de fit — si sois varios, empieza cada uno con una línea “## Nombre”','textarea',3],
-  ['rec_default','Recomendaciones por defecto en estudios nuevos','textarea',3],['exlib','Biblioteca de vídeos de ejercicios aprobados — una línea por ejercicio: «Estirar cuádriceps | https://…». Se añaden solos a las recomendaciones de ese ejercicio','textarea',3],['footer','Pie del informe','text',3]
+  ['rec_default','Recomendaciones por defecto en estudios nuevos','textarea',3],['exlib','Biblioteca de vídeos de ejercicios aprobados — una línea por ejercicio: «Estirar cuádriceps | https://…». Se añaden solos a las recomendaciones de ese ejercicio','textarea',3],['wa_tpl','Mensaje de WhatsApp — se rellenan solos {nombre}, {cambios} (los que elijas al enviar) y {ejercicios} (solo sale si hay ejercicios propuestos)','textarea',3],['footer','Pie del informe','text',3]
 ];
 let SETTINGS={...SETTINGS_DEF};
 
@@ -1532,16 +1561,54 @@ async function downloadPDF(){
    WhatsApp no deja adjuntar archivos desde un enlace, así que el PDF se arrastra al chat (o 📎 → Documento). */
 function waPhone(t){let d=String(t||'').replace(/[^\d+]/g,'');if(!d)return '';if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(/^[6789]\d{8}$/.test(d))d='34'+d;   // móvil español sin prefijo
   return d.replace(/\D/g,'');}
-function waText(){const v=CUR.v,nom=((v.nombre||'').trim().split(/\s+/)[0])||'';
-  const mods=MODS.map(([c,l])=>{const t=(modText(c,LANG)||'').trim();return t&&!/^(sin cambios|no se modifica|igual|no changes?|unchanged)\.?$/i.test(t)?`• ${LANG==='en'?T(l):l}: ${t}`:null;}).filter(Boolean);
-  const ej=(v.ej_txt||'').split('\n').map(x=>x.trim()).filter(Boolean).map(x=>'• '+x.replace(/^[*\-•]\s*/,''));
-  return [W(`¡Hola${nom?' '+nom:''}! 👋`,`Hi${nom?' '+nom:''}! 👋`),W('Aquí tienes el informe de tu estudio biomecánico de hoy (te lo adjunto en PDF).','Here is the report of your bike fit today (attached as a PDF).'),
-    mods.length?W('Resumen de lo que hemos hecho:','Summary of what we did:')+'\n'+mods.join('\n'):'',
-    ej.length?W('Ejercicios recomendados:','Recommended exercises:')+'\n'+ej.join('\n'):'',
-    W('Dale una leída con calma y cualquier pregunta me dices.','Have a read and let me know if you have any questions.'),W('¡Gracias!','Thanks!')].filter(Boolean).join('\n\n');}
-async function sendWhatsApp(){
-  if(!CUR)return;const ph=waPhone(CUR.v.telefono);
-  const url=`whatsapp://send?${ph?'phone='+ph+'&':''}text=${encodeURIComponent(waText())}`;
+// Cambios que se pueden destacar, ya ordenados: primero material nuevo, luego la mayor diferencia antes/después (según lo que pesa cada medida) y luego lo escrito a mano.
+const WA_REF={sil_alt:.5,sil_ret:.5,alc:.7,drop:.7,espac:.7,pot_len:10,pot_ang:6,sil_inc:2,man_anc:2,biela:2.5,cala_rot_i:5,cala_rot_d:5,cala_ap_i:.4,cala_ap_d:.4,cala_lat_i:.4,cala_lat_d:.4,cuna_i:1,cuna_d:1,supl_i:.3,supl_d:.3};
+function waChanges(){const v=CUR.v,en=LANG==='en',out=[],used=new Set(),N=(n,u)=>fmt(Math.abs(n),2)+(u==='º'?'º':' '+u);
+  const on=k=>{const x=v['comp__'+k];return x===true||x==='true'||x==='1';};
+  FIELDS_COMP_O.forEach(([k,l])=>{if(!on(k))return;const L=en?T(l):l;let d='';
+    if(k==='SILLIN')d=v.p_sil_modelo||'';
+    else if(k==='POTENCIA'){d=num(v.m_pot_len_post)!==null?N(num(v.m_pot_len_post),'mm'):(v.p_pot_modelo||'');used.add('potencia').add('pot_len').add('pot_ang');}
+    else if(k==='MANILLAR'){d=num(v.m_man_anc_post)!==null?N(num(v.m_man_anc_post),'cm'):(v.p_man_desc||'');used.add('man_anc');}
+    else if(k==='BIELAS'){d=num(v.m_biela_post)!==null?N(num(v.m_biela_post),'mm'):(v.p_desc_BIELAS||'');used.add('biela');}
+    else if(k==='CALAS')d=v.p_calas||v.p_desc_CALAS||'';
+    else d=v['p_desc_'+k]||'';
+    out.push(`${W('Cambio de material','New component')}: ${L.toLowerCase()}${d?' ('+d.trim()+')':''}`);});
+  const say={sil_alt:d=>d>0?W('Sillín # más alto','Saddle # higher'):W('Sillín # más bajo','Saddle # lower'),sil_ret:d=>d>0?W('Sillín # más atrasado','Saddle # further back'):W('Sillín # más adelantado','Saddle # further forward'),
+    alc:d=>d>0?W('Manillar # más lejos','Handlebar # further away'):W('Manillar # más cerca','Handlebar # closer'),drop:d=>d>0?W('Manillar # más bajo respecto al sillín','Handlebar # lower relative to the saddle'):W('Manillar # más alto respecto al sillín','Handlebar # higher relative to the saddle'),
+    pot_len:d=>d>0?W('Potencia # más larga','Stem # longer'):W('Potencia # más corta','Stem # shorter'),biela:d=>d>0?W('Bielas # más largas','Cranks # longer'):W('Bielas # más cortas','Cranks # shorter')};
+  MEAS.map(m=>({m,d:delta(m[0])})).filter(x=>x.d&&!used.has(x.m[0])).sort((a,b)=>Math.abs(b.d)/(WA_REF[b.m[0]]||1)-Math.abs(a.d)/(WA_REF[a.m[0]]||1)).forEach(({m:[c,l,u],d})=>{
+    const mod=MODS.find(x=>x[2].includes(c));if(mod)used.add(mod[0]);
+    out.push(say[c]?say[c](d).replace('#',N(d,u)):`${en?T(l):l}: ${W('de','from')} ${fmt(mv(CUR.v,c,'pre'),2)} ${W('a','to')} ${fmt(mv(CUR.v,c,'post'),2)}${u==='º'?'º':' '+u}`);});
+  ['sil_alt','sil_ret','potencia','man_alt','sil_inc','man_rot','calas','otros'].forEach(c=>{if(used.has(c)||!modDone(c))return;const l=MODS.find(x=>x[0]===c)[1],t=modText(c,LANG).trim().replace(/\s*\n\s*/g,'; ');
+    const q=c==='sil_alt'&&t.match(/^(bajamos|subimos)\s+([\d.,]+)\s*(cm|mm)\.?$/i);
+    out.push(q?W(`Sillín ${q[2]} ${q[3].toLowerCase()} más ${/^b/i.test(q[1])?'bajo':'alto'}`,`Saddle ${q[2]} ${q[3].toLowerCase()} ${/^b/i.test(q[1])?'lower':'higher'}`):`${en?T(l):l}: ${t}`);});
+  return out;}
+const waBlock=L=>L.length?(L.length===1?W('🔧 *Tu cambio más importante:*','🔧 *Your most important change:*'):W('🔧 *Tus cambios más importantes:*','🔧 *Your most important changes:*'))+'\n'+L.map(x=>'• '+x).join('\n'):'';
+function waText(L=waChanges().slice(0,3)){const v=CUR.v,nom=((v.nombre||'').trim().split(/\s+/)[0])||'',tp=String(SETTINGS.wa_tpl||'').trim()||WA_TPL,fotos=CUR.imgs.some(i=>i.src);
+  const ej=(v.ej_txt||'').trim()?W(` y, al final del texto${fotos?', justo antes de las fotos':''}, tus ejercicios recomendados`,` and, at the end of the text${fotos?', just before the photos':''}, your recommended exercises`):'';
+  const F={nombre:nom,cambios:waBlock(L),ejercicios:ej};
+  return (LANG==='en'&&tp===WA_TPL.trim()?WA_TPL_EN:tp).replace(/ ?\{nombre\}/g,m=>nom?m.replace('{nombre}',nom):'').replace(/\{(cambios|ejercicios)\}/g,(m,k)=>F[k]).replace(/\n{3,}/g,'\n\n').trim();}
+// Antes de abrir WhatsApp: elegir qué cambios se destacan y repasar el mensaje
+function sendWhatsApp(){
+  if(!CUR)return;const L=waChanges().map((t,i)=>({t,on:i<3})),box=$('#wa-box');let edited=false,prev='';
+  const meas=MODE()==='simple'?mtxt(CUR.v,'sil_alt','post',2)!==''||mtxt(CUR.v,'alc','post',2)!=='':$('#opt-meas').checked&&MEAS.some(([c])=>mtxt(CUR.v,c,'post',2)!=='');
+  box.innerHTML=`<h3>📲 ${esc(W('Enviar por WhatsApp','Send via WhatsApp'))}</h3><b>${esc(W('Cambios que se destacan','Highlighted changes'))}</b><p class="note" style="margin:2px 0 8px">${esc(W('Marca dos o tres como mucho. Puedes reescribirlos como quieras que los lea el ciclista.','Tick two or three at most. You can reword them for the rider.'))}</p><div id="wa-list"></div><button type="button" class="btn sm" id="wa-add">＋ ${esc(W('Añadir otro','Add another'))}</button>
+    <div style="display:flex;align-items:center;gap:8px;margin:14px 0 4px"><b style="flex:1">${esc(W('Mensaje','Message'))}</b><button type="button" class="btn sm" id="wa-redo">↺ ${esc(W('Rehacer mensaje','Rebuild message'))}</button></div><textarea id="wa-msg" rows="17" style="width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;line-height:1.45;padding:10px;border:1px solid var(--line);border-radius:8px"></textarea>
+    ${meas?'':`<p class="note" style="color:#b45309">⚠ ${esc(W('El mensaje dice que el PDF lleva las medidas finales, pero ahora mismo no salen en el informe: rellénalas en la ficha'+(MODE()==='simple'?'':' y marca «Incluir tabla de medidas»')+', o quita esa frase.','The message says the PDF has the final measurements, but they are not in the report now: fill them in'+(MODE()==='simple'?'':' and tick the measurements table option')+', or remove that sentence.'))}</p>`}
+    <p class="note" id="wa-note"></p><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn" onclick="closeModal()">${esc(W('Cancelar','Cancel'))}</button><button type="button" class="btn" id="wa-copy">📋 ${esc(W('Copiar mensaje','Copy message'))}</button><button type="button" class="btn pri" id="wa-go">📲 ${esc(W('Abrir WhatsApp y descargar PDF','Open WhatsApp and download PDF'))}</button></div>`;
+  const msg=$('#wa-msg'),sel=()=>L.filter(x=>x.on&&x.t.trim()).map(x=>x.t.trim());
+  const note=()=>{const n=sel().length;$('#wa-note').textContent=n>3?W(`Llevas ${n} cambios marcados: con dos o tres se lee mejor.`,`${n} changes ticked: two or three read better.`):'';};
+  const sync=()=>{const b=waBlock(sel());if(!edited)msg.value=waText(sel());else if(prev&&msg.value.includes(prev))msg.value=msg.value.split(prev).join(b).replace(/\n{3,}/g,'\n\n');else{toast(W('Has cambiado el texto a mano: escribe el cambio ahí o pulsa «Rehacer mensaje».','You edited the text by hand: write the change there or press "Rebuild message".'));return note();}prev=b;note();};
+  const draw=()=>{const w=$('#wa-list');w.innerHTML=L.length?L.map((x,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:5px"><input type="checkbox" data-c="${i}" ${x.on?'checked':''}><input type="text" data-t="${i}" value="${esc(x.t)}" style="flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px"></div>`).join(''):`<p class="note">${esc(W('No hay cambios anotados en la ficha.','No changes recorded in the file.'))}</p>`;
+    w.querySelectorAll('[data-c]').forEach(e=>e.onchange=()=>{L[+e.dataset.c].on=e.checked;sync();});w.querySelectorAll('[data-t]').forEach(e=>e.oninput=()=>{const x=L[+e.dataset.t];x.t=e.value;if(x.on)sync();});};
+  $('#wa-add').onclick=()=>{L.push({t:'',on:true});draw();$(`#wa-list [data-t="${L.length-1}"]`).focus();};
+  msg.oninput=()=>{edited=true;};$('#wa-redo').onclick=()=>{edited=false;sync();};
+  $('#wa-copy').onclick=async()=>{try{await navigator.clipboard.writeText(msg.value);}catch(e){msg.select();document.execCommand('copy');}toast(W('Mensaje copiado','Message copied'));};
+  $('#wa-go').onclick=()=>{const t=msg.value;closeModal();waOpen(t);};
+  draw();sync();$('#m-wa').classList.add('on');}
+async function waOpen(text){
+  const ph=waPhone(CUR.v.telefono);
+  const url=`whatsapp://send?${ph?'phone='+ph+'&':''}text=${encodeURIComponent(text)}`;
   const a=document.createElement('a');a.href=url;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();   // primero WhatsApp (necesita el clic), luego el PDF
   toast(ph?W('Se abre WhatsApp con el mensaje. Arrastra al chat el PDF que se está descargando.','WhatsApp opens with the message. Drag the PDF being downloaded into the chat.')
     :W('No hay teléfono en la ficha: elige el chat en WhatsApp y arrastra el PDF que se está descargando.','No phone number in the file: choose the chat in WhatsApp and drag in the PDF being downloaded.'),!ph);
