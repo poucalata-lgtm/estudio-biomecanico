@@ -2750,7 +2750,7 @@ async function camUse(i){   // guarda el fotograma en el hueco i y abre Ángulos
   camPause();
   const f=CAM.frames[CAM.idx],im=CUR.imgs[i];if(!f||!im)return;
   let fb=f.b;if(f.mj){const bm=await camBitmap(CAM.idx),c=camCanvas(CAM.W,CAM.H);c.ctx.drawImage(bm,0,0,CAM.W,CAM.H);fb=await c.blob();}   // MJPEG: a 1400 px como el resto
-  im.src=await blobToDataURL(fb);im.did=null;delete im.base;delete im.ann;CAM.used[i]=CAM.idx;
+  im.src=await blobToDataURL(fb);im.did=null;delete im.base;delete im.ann;delete im.nov;CAM.used[i]=CAM.idx;
   const ph=takeOf(im),next=CUR.imgs.findIndex((o,k)=>takeOf(o)===ph&&CAM.used[k]===undefined);CAM.target=next>=0?next:i;   // la toma pendiente queda como destino de Intro
   $('#m-cam').classList.remove('on');renderImgs();setDirty(true);scheduleDraft();
   toast(`Fotograma ${CAM.idx+1} guardado en «${im.cap||'imagen'}»`);angOpen(i,true);
@@ -2865,6 +2865,25 @@ function lvlTick(){clearTimeout(LVL.t);const v=$('#cam-video'),box=$('#cam-lvl')
 function vrefRotOf(p){if(!p||p.length<2)return 0;let [a,b]=p;if(a[1]>b[1])[a,b]=[b,a];const phi=Math.atan2(b[1]-a[1],b[0]-a[0]);return Math.PI/2-phi;}
 function annRot(shapes){const s=(shapes||[]).find(s=>s.t==='vref'&&s.p.length===2);return s?vrefRotOf(s.p):0;}
 const angRot=()=>annRot(ANG.shapes);
+/* Plomada del estudio: al marcarla en una captura vale para todas las del estudio que no tengan la suya (misma cámara).
+   En las demás va como {t:'vref',inh:true}: corrige igual, pero no se dibuja. rot se guarda con la imagen sin espejo. im.nov = en esta no. */
+const ownVref=L=>(L||[]).find(s=>s.t==='vref'&&!s.inh&&s.p.length===2);
+const realShapes=L=>(L||[]).filter(s=>!s.inh);
+const annFlip=im=>!!(im&&im.ann&&!Array.isArray(im.ann)&&im.ann.flip);
+const imRid=im=>im.rid||(im.rid=Math.random().toString(36).slice(2,9));
+function studyVref(){if(CUR.vref&&isFinite(CUR.vref.rot))return CUR.vref;
+  for(const im of CUR.imgs){const o=im.src&&ownVref(annShapes(im));if(o){const r=vrefRotOf(o.p);return {rot:annFlip(im)?-r:r,by:imRid(im),cap:im.cap};}}return null;}
+function inhVref(sv,W,H,flip){const r=flip?-sv.rot:sv.rot,k=H*.35,d=[Math.sin(r)*k,Math.cos(r)*k];return {t:'vref',inh:true,cap:sv.cap||'',p:[[W/2-d[0],H/2-d[1]],[W/2+d[0],H/2+d[1]]]};}
+async function vrefSync(skip){   // pone, cambia o quita la plomada heredada en las capturas ya medidas y las vuelve a dibujar
+  const cs=CUR,sv=studyVref();let n=0;
+  for(const im of cs.imgs){if(im===skip||!im.src||!im.base||!im.ann)continue;const L=annShapes(im),old=L.find(s=>s.inh);
+    if(ownVref(L))continue;const need=sv&&!im.nov&&L.some(s=>s.t==='bike'||s.t==='line');
+    if(!need&&!old)continue;
+    try{const img=await loadImg(im.base);if(CUR!==cs)return n;const z=need?inhVref(sv,img.naturalWidth,img.naturalHeight,annFlip(im)):null;
+      if(z&&old&&Math.abs(vrefRotOf(z.p)-vrefRotOf(old.p))<1e-5)continue;
+      const N=L.filter(s=>!s.inh);if(z)N.push(z);const keep=ANG.shapes;ANG.shapes=N;try{N.forEach(x=>{if(x.ax)axFix(x,1);});}finally{ANG.shapes=keep;}
+      const prev=im.ann;im.ann={v:2,flip:annFlip(im),shapes:N};const url=await annRender(im);if(!url){im.ann=prev;continue;}im.src=url;im.did=null;n++;}catch(e){console.warn('plomada',e);}}
+  return n;}
 const rotV=(v,r)=>{if(!r)return v;const c=Math.cos(r),s=Math.sin(r);return [c*v[0]-s*v[1],s*v[0]+c*v[1]];};
 const unrotDir=(ang,r)=>ang-(r||0);   // dirección "real" (en la imagen) de un ángulo medido en el sistema corregido
 const fmtRot=r=>{const d=Math.abs((r||0)*R2D);return d<.05?'0°':fmt(d,1)+'° '+((r||0)>0?'↻':'↺');};   // ↻ = girada en sentido horario (vista desde detrás de la cámara)
@@ -2972,6 +2991,7 @@ function drawShape(c,s,u,o){
     const C2=C||(A&&pv);if(A&&C2)L(fmtDeg(angDeg(A,V,C2)),'a',interior(c,V,A,C2,arcR(V,A,C2,u,13),col,u),col);
     s.p.forEach(q=>dot(c,q,col,u));
   }else if(s.t==='vref'){
+    if(s.inh)return;   // la del estudio corrige, pero no se dibuja
     const col=VREF_COL,[P,Q]=s.p,Q2=Q||pv;
     if(Q2){const dx=Q2[0]-P[0],dy=Q2[1]-P[1],n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n,E=ANG.W+ANG.H;
       seg(c,[P[0]-ux*E,P[1]-uy*E],[P[0]+ux*E,P[1]+uy*E],col,u,true);
@@ -3032,10 +3052,12 @@ async function angOpen(i,fromCam){
   ANG.cur=null;ANG.drag=null;ANG.ptr=null;ANG.mode=null;ANG.mkRes=null;ANG.auto=null;ANG.autoMsg='';ANG.hist=[];ANG.grid=+(LS.get('ang_grid')||0)||0;
   try{ANG.img=await loadImg(im.base||im.src);}catch(e){return toast('No se pudo abrir la imagen.',1);}
   ANG.W=ANG.img.naturalWidth;ANG.H=ANG.img.naturalHeight;
+  {const o=ownVref(ANG.shapes),sv=studyVref();ANG.ownKey=o?JSON.stringify([o.p,ANG.flip]):'';ANG.shapes=realShapes(ANG.shapes);ANG.hadInh=!!(!o&&sv&&!im.nov);
+    if(ANG.hadInh){ANG.shapes.push(inhVref(sv,ANG.W,ANG.H,ANG.flip));ANG.shapes.forEach(x=>{if(x.ax)axFix(x,1);});}}
   $('#ang-title').textContent='Ángulos · '+(im.cap||'imagen');
   $('#ang-back').hidden=!camReusable(i);
   $('#m-ang').classList.add('on');angSetTool(ANG.tool);angFit();angDraw();angList();
-  if(fromCam&&LS.get('ang_auto')!=='0'&&!ANG.shapes.length)angAuto(true);
+  if(fromCam&&LS.get('ang_auto')!=='0'&&!realShapes(ANG.shapes).length)angAuto(true);
 }
 function angFit(){
   const cv=$('#ang-canvas'),wrap=cv.parentElement,d=window.devicePixelRatio||1;
@@ -3063,12 +3085,15 @@ function angList(){
   const L=ANG.shapes.map((s,k)=>{
     if(s.t==='angle')return it(s.c,`${k+1}. Ángulo: <b>${fmtDeg(angDeg(s.p[1],s.p[0],s.p[2]))}</b>`,k);
     if(s.t==='line')return it(s.c||LINE_COL,`${k+1}. Línea: <b>${esc(lineText(s,sc,true))}</b>`,k);
+    if(s.inh)return `<span class="it"><i style="background:${VREF_COL}"></i>⊥ ${esc(W('Plomada del estudio','Study plumb line'))}${s.cap?' ('+esc(T(s.cap))+')':''}: <b>${esc(W('cámara girada ','camera rotated ')+fmtRot(vrefRotOf(s.p)))}</b><button class="btn sm" data-angdel="${k}" title="${esc(W('No usarla en esta imagen','Do not use it in this image'))}">✕</button></span>`;
     if(s.t==='vref')return it(VREF_COL,`${k+1}. ${esc(W('Plomada','Plumb line'))}: <b>${esc(W('cámara girada ','camera rotated ')+fmtRot(vrefRotOf(s.p)))}</b> · ${esc(W('tronco, pie, KOPS y líneas corregidos','trunk, foot, KOPS and lines corrected'))}`,k);
     const BT=BIKE_TITLE[s.set||'full']||BIKE_TITLE.full;return `<span class="it bike"><b>${k+1}. ${s.set?W(BT[0],BT[1]):'Bici'}</b>${bikeKeys(s).includes('rodilla')?`<button class="btn sm" data-femur="1" title="Longitud del fémur entre marcadores (trocánter – rodilla); da la escala del KOPS">Fémur: ${caseFemur()?fmtCm(caseFemur()):'—'} ✎</button>`:''}${bikeMeasures(s).map(m=>`<span class="m"><i style="background:${m.col}"></i>${esc(measLong(m))}</span>`).join('')}<button class="btn sm" data-angdel="${k}" title="Quitar">✕</button></span>`;
   });
   const bikeNote=ANG.shapes.some(s=>s.t==='bike')?'<p class="note" style="margin:6px 0 0;width:100%">Criterios: Lumbar 0 = trocánter, L5 y hombro alineados; + espalda hacia atrás (flexión), − anteversión. Cuello 0 = cabeza alineada con el tronco; + extensión, − flexión. Codo, rodilla y tobillo en flexión: 0 = segmentos en línea recta; + = flexión; − = hiperextensión (pasado de la línea recta). Tobillo = rodilla – maléolo – pie con vértice en el maléolo; más alto = más flexión dorsal. Cadera = ángulo interior L5 – trocánter – rodilla. Pie = inclinación talón–puntera respecto a la horizontal desde la puntera; + = talón más alto que la puntera. KOPS en mm: + = rodilla por delante de la vertical de la puntera, − = la vertical pasa por delante de la rodilla (escala con el fémur entre marcadores). Tronco respecto a la horizontal; hombro, ángulo interior entre segmentos.</p>':'';
+  if(!ANG.shapes.some(s=>s.t==='vref')&&ANG.img&&studyVref()&&!ANG.ownKey)L.push(`<span class="it"><button class="btn sm" id="ang-inh">⊥ ${esc(W('Usar la plomada del estudio','Use the study plumb line'))}</button></span>`);
   $('#ang-list').innerHTML=(L.length?L.join(''):'<span class="note" style="margin:0">Sin medidas todavía.</span>')+bikeNote;
   $$('[data-angdel]').forEach(b=>b.onclick=()=>{angPush();ANG.shapes.splice(+b.dataset.angdel,1);angList();angDraw();});
+  {const b=$('#ang-inh');if(b)b.onclick=()=>{angPush();ANG.shapes.push(inhVref(studyVref(),ANG.W,ANG.H,ANG.flip));ANG.shapes.forEach(x=>{if(x.ax)axFix(x,1);});angList();angDraw();};}
   $$('[data-femur]').forEach(b=>b.onclick=angAskFemur);
 }
 function angButtons(){
@@ -3195,7 +3220,7 @@ async function angAuto(fromCam){
     say(W('✨ Buscando al ciclista y sus dots… (la primera vez tarda un poco, se descarga el modelo)','✨ Finding the rider and the dots… (slower the first time, the model is downloaded)'));
     const cv=document.createElement('canvas');cv.width=ANG.W;cv.height=ANG.H;const c=cv.getContext('2d');if(ANG.flip){c.translate(ANG.W,0);c.scale(-1,1);}c.drawImage(img,0,0,ANG.W,ANG.H);const fl=ANG.flip;
     const refs=await autoRefs(),L=await angPose(cv);
-    if(ANG.img!==img||ANG.flip!==fl||(fromCam&&(ANG.cur||ANG.shapes.length)))return;   // se cerró, se giró o ya se está marcando a mano
+    if(ANG.img!==img||ANG.flip!==fl||(fromCam&&(ANG.cur||realShapes(ANG.shapes).length)))return;   // se cerró, se giró o ya se está marcando a mano
     const r=L&&autoSolve(L,set,refs);
     if(!r)return toast(W('No veo bien al ciclista en esta imagen. Marca los puntos a mano.','I cannot see the rider clearly in this image. Mark the points by hand.'),1);
     const tot=r.ok.filter(x=>x!==null).length;
@@ -3224,9 +3249,9 @@ function shapeSegs(s){
 }
 function angHitTest(p){
   const tol=12/ANG.css;
-  for(let si=ANG.shapes.length-1;si>=0;si--){const P=ANG.shapes[si].p;for(let k=0;k<P.length;k++)if(dist(P[k],p)<=tol)return {k:'pt',si,pi:k};}
+  for(let si=ANG.shapes.length-1;si>=0;si--){if(ANG.shapes[si].inh)continue;const P=ANG.shapes[si].p;for(let k=0;k<P.length;k++)if(dist(P[k],p)<=tol)return {k:'pt',si,pi:k};}
   for(let k=ANG.hits.length-1;k>=0;k--){const h=ANG.hits[k];if(Math.abs(p[0]-h.x)<=h.w/2&&Math.abs(p[1]-h.y)<=h.h/2)return {k:'label',si:h.si,key:h.key};}
-  for(let si=ANG.shapes.length-1;si>=0;si--){const s=ANG.shapes[si];for(const [a,b] of shapeSegs(s))if(segDist(p,s.p[a],s.p[b])<=tol*.8)return {k:'move',si};}
+  for(let si=ANG.shapes.length-1;si>=0;si--){const s=ANG.shapes[si];if(s.inh)continue;for(const [a,b] of shapeSegs(s))if(segDist(p,s.p[a],s.p[b])<=tol*.8)return {k:'move',si};}
   return null;
 }
 const angSnap=()=>JSON.stringify({flip:ANG.flip,shapes:ANG.shapes});
@@ -3274,7 +3299,7 @@ function angUp(e){
   if(ANG.drag&&ANG.drag.k==='cur')angMkPlace((e&&e.shiftKey)||ANG.shared);ANG.shared=false;
   ANG.drag=null;ANG.pid=null;
   if(ANG.cur&&ANG.cur.p.length>=shapeN(ANG.cur)){const done=ANG.cur;angPush();if(done.t==='vref')ANG.shapes=ANG.shapes.filter(x=>x.t!=='vref');ANG.shapes.push(done);ANG.cur=null;
-    if(done.t==='vref'){ANG.shapes.forEach(x=>{if(x.ax)axFix(x,1);});toast(W(`Plomada: cámara girada ${fmtRot(angRot())}. Tronco, pie, KOPS y líneas ya van corregidos.`,`Plumb line: camera rotated ${fmtRot(angRot())}. Trunk, foot, KOPS and lines are now corrected.`));}
+    if(done.t==='vref'){ANG.shapes.forEach(x=>{if(x.ax)axFix(x,1);});toast(W(`Plomada: cámara girada ${fmtRot(angRot())}. Al guardar, se aplica a todas las capturas de este estudio.`,`Plumb line: camera rotated ${fmtRot(angRot())}. On saving, it is applied to all the captures of this study.`));}
     angList();
     if(done.t==='bike'&&bikeKeys(done).includes('rodilla')&&!caseFemur())setTimeout(angAskFemur,80);}   // primera vez: pedir el fémur para poder calcular el KOPS
   angHint();angDraw();
@@ -3315,13 +3340,20 @@ function angCalibrate(si){
 function angClose(){$('#m-ang').classList.remove('on');ANG.img=null;ANG.ptr=null;}
 function angSave(back){   // back===true: guarda y vuelve a la grabación para elegir otro fotograma
   const im=CUR.imgs[ANG.i];if(!im)return angClose();ANG.cur=null;try{autoSaveLearn();}catch(e){console.warn(e);}
-  if(!ANG.shapes.length&&!ANG.flip){if(im.base)im.src=im.base;delete im.base;delete im.ann;}
+  const own=ownVref(ANG.shapes),okey=own?JSON.stringify([own.p,ANG.flip]):'';let vch=false;
+  if(own&&(okey!==ANG.ownKey||!CUR.vref)){const r=vrefRotOf(own.p);CUR.vref={rot:ANG.flip?-r:r,by:imRid(im),cap:im.cap};vch=true;}
+  else if(!own&&ANG.ownKey&&(!CUR.vref||CUR.vref.by===imRid(im))){delete CUR.vref;vch=true;}
+  if(ANG.shapes.some(s=>s.t==='vref'))delete im.nov;else if(ANG.hadInh)im.nov=true;
+  if(!realShapes(ANG.shapes).length&&!ANG.flip){if(im.base)im.src=im.base;delete im.base;delete im.ann;}
   else{
     const c=document.createElement('canvas');c.width=ANG.W;c.height=ANG.H;angRender(c.getContext('2d'),angU(),{});
     if(!im.base)im.base=im.src;im.ann={v:2,flip:ANG.flip,shapes:JSON.parse(JSON.stringify(ANG.shapes))};im.src=c.toDataURL('image/jpeg',.9);
   }
-  const n=ANG.shapes.length;im.did=null;angClose();renderImgs();setDirty(true);scheduleDraft();
+  const n=realShapes(ANG.shapes).length;im.did=null;angClose();renderImgs();setDirty(true);scheduleDraft();
   toast(n?`${n} medida(s) guardada(s) en «${im.cap||'imagen'}»`:ANG.flip?'Imagen guardada en espejo':`Imagen guardada en «${im.cap||'imagen'}»`);
+  if(vch){const cs=CUR,has=!!own;vrefSync(im).then(k=>{if(CUR!==cs)return;if(k){renderImgs();setDirty(true);scheduleDraft();}
+    toast(has?W(`⊥ Plomada guardada para todo el estudio${k?`: ${k} captura${k===1?'':'s'} más ya corregida${k===1?'':'s'}`:''}. Las nuevas la llevarán sola.`,`⊥ Plumb line saved for the whole study${k?`: ${k} more capture(s) corrected`:''}. New ones will use it automatically.`)
+      :W(`Plomada quitada${k?` también en ${k} captura${k===1?'':'s'}`:''}.`,`Plumb line removed${k?` in ${k} more capture(s) too`:''}.`));});}
   if(back===true)camReturn();
 }
 
@@ -3368,7 +3400,7 @@ function bindCapture(){
   const gset=g=>{ANG.grid=ANG.grid===g?0:g;LS.set('ang_grid',String(ANG.grid));angButtons();angDraw();};
   $('#ang-grid').onclick=()=>gset(1);$('#ang-grid2').onclick=()=>gset(2);
   $('#ang-t-hline').onclick=()=>angSetTool('hline');$('#ang-t-vref').onclick=()=>angSetTool('vref');$('#ang-t-vline').onclick=()=>angSetTool('vline');
-  $('#ang-undo').onclick=angUndo;$('#ang-clear').onclick=()=>{if(ANG.shapes.length&&!confirm('¿Borrar todas las medidas de esta imagen?'))return;angPush();ANG.shapes=[];ANG.cur=null;angList();angHint();angDraw();};
+  $('#ang-undo').onclick=angUndo;$('#ang-clear').onclick=()=>{if(realShapes(ANG.shapes).length&&!confirm('¿Borrar todas las medidas de esta imagen?'))return;angPush();ANG.shapes=ANG.shapes.filter(s=>s.inh);ANG.cur=null;angList();angHint();angDraw();};
   $('#ang-cancel').onclick=angClose;$('#ang-save').onclick=()=>angSave(false);$('#ang-back').onclick=()=>angSave(true);
   window.addEventListener('resize',()=>{if($('#m-ang').classList.contains('on')){angFit();angDraw();}if(camOpenNow())camGuides();});
   document.addEventListener('keydown',e=>{
