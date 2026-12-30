@@ -509,7 +509,7 @@ body.pdfcap .repwrap{display:block;padding:0}
   <div class="box wide">
     <div class="mh"><h3 id="ang-title">Ángulos</h3>
       <button class="btn tool on" id="ang-t-angle" title="Vértice primero y luego un toque por brazo">∠ Ángulo</button><button class="btn tool" id="ang-t-line">／ Línea</button><button class="btn tool" id="ang-t-hline" title="Línea horizontal (0°): toca 2 puntos">― Horizontal</button><button class="btn tool" id="ang-t-vref" title="Toca 2 puntos sobre la plomada o el marco de una puerta: si la cámara estaba girada, corrige el tronco, el pie, el KOPS y las líneas">⊥ Plomada</button><button class="btn tool" id="ang-t-vline" title="Línea vertical (90°): toca 2 puntos">| Vertical</button><button class="btn tool" id="ang-t-bike" title="Modelo de 10 puntos">🚲 Bici</button><button class="btn tool" id="ang-t-bikeup" title="Modelo de 6 puntos: trocánter, L5, hombro, cabeza, codo y mano">Tren superior</button><button class="btn tool" id="ang-t-bikelow" title="Modelo de 5 puntos: trocánter, rodilla, tobillo, talón y puntera">Tren inferior</button>
-      <button class="btn tool" id="ang-cal" title="Indica la medida real de una línea">📏 Calibrar</button><button class="btn tool" id="ang-grid" title="Cuadrícula de ayuda (no se guarda en la imagen)">▦ Cuadrícula</button><button class="btn tool" id="ang-grid2" title="Cuadrícula densa de cuadros iguales, con los ejes centrales marcados (no se guarda en la imagen)">▦ Cuadrícula 2</button><button class="btn tool" id="ang-mk" data-notr></button><button class="btn tool" id="ang-flip" title="Voltear la imagen horizontalmente">⇋ Espejo</button>
+      <button class="btn tool" id="ang-cal" title="Indica la medida real de una línea">📏 Calibrar</button><button class="btn tool" id="ang-grid" title="Cuadrícula de ayuda (no se guarda en la imagen)">▦ Cuadrícula</button><button class="btn tool" id="ang-grid2" title="Cuadrícula densa de cuadros iguales, con los ejes centrales marcados (no se guarda en la imagen)">▦ Cuadrícula 2</button><button class="btn tool" id="ang-mk" data-notr></button><button class="btn tool" id="ang-auto" data-notr></button><label class="note" id="ang-auto-l" data-notr style="display:inline-flex;gap:5px;align-items:center;margin:0"><input type="checkbox" id="ang-auto-on"><span></span></label><button class="btn tool" id="ang-flip" title="Voltear la imagen horizontalmente">⇋ Espejo</button>
       <button class="btn" id="ang-undo" title="Ctrl+Z">↶ Deshacer</button><button class="btn" id="ang-clear">Borrar todo</button></div>
     <p class="note" id="ang-hint"></p>
     <div class="angwrap"><canvas id="ang-canvas"></canvas></div>
@@ -2753,7 +2753,7 @@ async function camUse(i){   // guarda el fotograma en el hueco i y abre Ángulos
   im.src=await blobToDataURL(fb);im.did=null;delete im.base;delete im.ann;CAM.used[i]=CAM.idx;
   const ph=takeOf(im),next=CUR.imgs.findIndex((o,k)=>takeOf(o)===ph&&CAM.used[k]===undefined);CAM.target=next>=0?next:i;   // la toma pendiente queda como destino de Intro
   $('#m-cam').classList.remove('on');renderImgs();setDirty(true);scheduleDraft();
-  toast(`Fotograma ${CAM.idx+1} guardado en «${im.cap||'imagen'}»`);angOpen(i);
+  toast(`Fotograma ${CAM.idx+1} guardado en «${im.cap||'imagen'}»`);angOpen(i,true);
 }
 function camBack(){if(CAM.src==='mj'){camClose();vidOpen(CAM.target);return;}camFree();if(CAM.src==='file')camShow('file');else{camShow('live');camStart();}}
 function camClose(){
@@ -3023,18 +3023,19 @@ function angRender(c,u,o){
 }
 
 /* ---------- abrir, ajustar a pantalla, dibujar ---------- */
-async function angOpen(i){
+async function angOpen(i,fromCam){
   const im=CUR.imgs[i];if(!im||!im.src)return toast('Primero añade una imagen en ese hueco.',1);
   ANG.i=i;ANG.flip=!!(im.ann&&!Array.isArray(im.ann)&&im.ann.flip);
   ANG.shapes=JSON.parse(JSON.stringify(annShapes(im))).map(s=>{   // compatibilidad con la primera versión (vértice en medio)
     if(s.t==='angle'&&s.o!=='v'&&s.p.length===3){s.p=[s.p[1],s.p[0],s.p[2]];s.o='v';}
     if(s.t==='angle'&&!s.c)s.c=ANG_PAL[0];return s;});
-  ANG.cur=null;ANG.drag=null;ANG.ptr=null;ANG.mode=null;ANG.mkRes=null;ANG.hist=[];ANG.grid=+(LS.get('ang_grid')||0)||0;
+  ANG.cur=null;ANG.drag=null;ANG.ptr=null;ANG.mode=null;ANG.mkRes=null;ANG.auto=null;ANG.autoMsg='';ANG.hist=[];ANG.grid=+(LS.get('ang_grid')||0)||0;
   try{ANG.img=await loadImg(im.base||im.src);}catch(e){return toast('No se pudo abrir la imagen.',1);}
   ANG.W=ANG.img.naturalWidth;ANG.H=ANG.img.naturalHeight;
   $('#ang-title').textContent='Ángulos · '+(im.cap||'imagen');
   $('#ang-back').hidden=!camReusable(i);
   $('#m-ang').classList.add('on');angSetTool(ANG.tool);angFit();angDraw();angList();
+  if(fromCam&&LS.get('ang_auto')!=='0'&&!ANG.shapes.length)angAuto(true);
 }
 function angFit(){
   const cv=$('#ang-canvas'),wrap=cv.parentElement,d=window.devicePixelRatio||1;
@@ -3048,6 +3049,7 @@ function angDraw(){
   const u=Math.max(angU(),1.5/ANG.css);   // en pantalla, trazos nunca más finos de ~1,5 px
   ANG.hits=[];c.setTransform(ANG.sc,0,0,ANG.sc,0,0);angRender(c,u,{preview:true,rec:true,grid:ANG.grid,gw:1/ANG.css});
   if(ANG.mkRes){const m=ANG.mkRes;c.beginPath();c.arc(m.p[0],m.p[1],Math.max(m.r*2,11/ANG.css),0,Math.PI*2);c.strokeStyle=m.ok?'#22c55e':'#f59e0b';c.lineWidth=2.5/ANG.css;c.stroke();}
+  if(ANG.auto&&ANG.shapes.includes(ANG.auto.sh))ANG.auto.sh.p.forEach((q,i)=>{const o=ANG.auto.ok[i];if(o==='hand')return;c.beginPath();c.arc(q[0],q[1],10/ANG.css,0,Math.PI*2);c.strokeStyle=o?'#22c55e':'#f59e0b';c.lineWidth=2.5/ANG.css;c.stroke();});
   // lupa (3×) en la esquina contraria al puntero
   const p=ANG.ptr;if(!p)return;const d=window.devicePixelRatio||1,R=Math.min(75*d,cv.width/5),Z=3,s=ANG.sc*Z;
   const cx=p[0]*ANG.sc>cv.width/2?R+8*d:cv.width-R-8*d,cy=(p[1]*ANG.sc>cv.height/2)?R+8*d:cv.height-R-8*d;
@@ -3090,7 +3092,8 @@ function angHint(){
   else if(n>=10)t='';
   else t=(ANG.cur?'':'Bici: ')+`toca ${BIKE_PTS[n][1]} (${n+1}/10). Orden: trocánter, L5, hombro, cabeza, codo, mano, rodilla, tobillo, talón y puntera.`+(!ANG.cur&&ANG.shapes.some(s=>s.t==='bike')?' Para ajustar el modelo ya hecho, arrastra sus puntos o etiquetas.':'');
   const mr=ANG.mkRes;if(mr)t=(mr.ok?W('🧲 Centrado en el marcador. ','🧲 Snapped to the marker. '):W('⚠ Aquí no veo un marcador claro: el punto se queda donde has tocado (arrástralo para afinar con la lupa). ','⚠ No clear marker here: the point stays where you tapped (drag it to fine-tune with the magnifier). '))+t.charAt(0).toUpperCase()+t.slice(1);
-  $('#ang-hint').textContent=t;angMkBtn();
+  if(!mr&&!ANG.cur&&ANG.auto&&ANG.autoMsg&&ANG.shapes.includes(ANG.auto.sh)&&BIKE_TOOL[ANG.tool])t=ANG.autoMsg;
+  $('#ang-hint').textContent=t;angMkBtn();angAutoBtn();
 }
 function angSetTool(t){ANG.tool=t;ANG.cur=null;ANG.mode=null;angButtons();angHint();angDraw();}
 
@@ -3100,18 +3103,18 @@ function angSetTool(t){ANG.tool=t;ANG.cur=null;ANG.mode=null;angButtons();angHin
 const angMkOn=()=>LS.get('ang_mk')!=='0';
 function angMkBtn(){const b=$('#ang-mk');if(!b)return;b.textContent='🧲 '+W('Centrar en marcador','Snap to marker');b.classList.toggle('on',angMkOn());
   b.title=W('Al tocar cerca de una pegatina, el punto se coloca solo en su centro. Para ponerlo a mano: arrastra el punto, o mantén Mayús al hacer clic.','When you tap near a sticker, the point goes to its centre. To place it by hand: drag the point, or hold Shift while clicking.');}
-function angMkFind(p,avoid){
-  const U=Math.max(ANG.W,ANG.H)/640,Rm=Math.min(24*U,Math.max(11*U,13/ANG.css)),mx=Math.ceil(Rm+16*U);
+function angMkFind(p,avoid,o){   // o = {R: radio de búsqueda, dot: radio esperado del dot, score(P,q)}: búsqueda automática
+  const U=Math.max(ANG.W,ANG.H)/640,Rm=o?o.R:Math.min(24*U,Math.max(11*U,13/ANG.css)),mx=Math.ceil(Rm+16*U);
   const x0=Math.max(0,Math.floor(p[0]-mx)),y0=Math.max(0,Math.floor(p[1]-mx)),w=Math.min(ANG.W,Math.ceil(p[0]+mx))-x0,h=Math.min(ANG.H,Math.ceil(p[1]+mx))-y0;if(w<8||h<8)return null;
   const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d',{willReadFrequently:true});
   if(ANG.flip){c.translate(ANG.W-x0,-y0);c.scale(-1,1);c.drawImage(ANG.img,0,0,ANG.W,ANG.H);}else c.drawImage(ANG.img,-x0,-y0,ANG.W,ANG.H);
   const g=mkGray(c,0,0,w,h);let best=null;const seen=new Int32Array(w*h);let id=0;
-  for(const b of [3*U,6*U]){const t=mkTop(g,w,h,Math.max(2,Math.round(b)));
+  for(const b of o&&o.dot>4*U?[3*U,6*U,o.dot*1.25]:[3*U,6*U]){const t=mkTop(g,w,h,Math.max(2,Math.round(b)));
     for(const pol of [1,-1]){
       const C=[];for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const v=t[y*w+x]*pol;if(v<16||Math.hypot(x0+x+.5-p[0],y0+y+.5-p[1])>Rm)continue;
         let mxm=true;for(let j=-1;j<2&&mxm;j++)for(let i=-1;i<2;i++)if((i||j)&&t[(y+j)*w+x+i]*pol>v){mxm=false;break;}if(mxm)C.push([v,x,y]);}
       C.sort((a,b)=>b[0]-a[0]);
-      for(const [,cx,cy] of C.slice(0,8)){
+      for(const [,cx,cy] of C.slice(0,o?24:8)){
         const ring=[],rr=Math.max(3,b*1.5);for(let a=0;a<24;a++){const X=Math.round(cx+rr*Math.cos(a*Math.PI/12)),Y=Math.round(cy+rr*Math.sin(a*Math.PI/12));if(X>=0&&Y>=0&&X<w&&Y<h)ring.push(g[Y*w+X]*pol);}
         ring.sort((a,b)=>a-b);const pk=g[cy*w+cx]*pol,bg=ring[ring.length>>1],hi=ring[Math.floor(ring.length*.85)],con=pk-bg;
         if(con<42||pk-hi<con*.4)continue;                       // tiene que destacar en casi todo su contorno (no un borde ni una raya)
@@ -3121,10 +3124,10 @@ function angMkFind(p,avoid){
           for(const o of [k-1,k+1,k-w,k+w])if(seen[o]!==id&&g[o]*pol>lv){seen[o]=id;q.push(o);}}
         if(bad||!sw||n<2)continue;
         const mxx=sx/sw,my=sy/sw,a=sxx/sw-mxx*mxx+.08,d=syy/sw-my*my+.08,e=sxy/sw-mxx*my,tr=a+d,ds=Math.sqrt(Math.max(0,(a-d)**2/4+e*e)),ar=Math.sqrt((tr/2+ds)/Math.max(.02,tr/2-ds));
-        if(ar>2.2)continue;                                     // alargado: radio, cable, costura…
+        if(ar>(o&&o.ar||2.2))continue;                                     // alargado: radio, cable, costura…
         const P=[x0+mxx+.5,y0+my+.5],D=dist(P,p);if(D>Rm||(avoid||[]).some(z=>dist(z,P)<2*U))continue;
-        const sc=Math.min(con,120)*Math.exp(-D*D/(2*(Rm*.5)**2))/Math.sqrt(ar);
-        if(!best||sc>best.sc)best={p:P,sc,con,ar,n,r:Math.sqrt(n/Math.PI),pol};}}}
+        const sc=Math.min(con,120)*(o?o.score(P,Math.sqrt(n/Math.PI)):Math.exp(-D*D/(2*(Rm*.5)**2)))/Math.sqrt(ar);
+        if(!best||sc>best.sc)best={p:P,sc,con,ar,n,r:Math.sqrt(n/Math.PI),pol,iso:(pk-hi)/con,col:(()=>{const z=c.getImageData(cx,cy,1,1).data;return Math.max(z[0],z[1],z[2])-Math.min(z[0],z[1],z[2]);})()};}}}
   return best&&best.sc>=12?best:null;}
 function angMkPlace(manual){   // al soltar un punto recién puesto
   const s=ANG.cur,k=s&&s.p.length-1;ANG.mkRes=null;if(!s||!angMkOn()||manual||!(s.t==='bike'||s.t==='angle'))return;
@@ -3132,6 +3135,85 @@ function angMkPlace(manual){   // al soltar un punto recién puesto
   let q=null;try{q=angMkFind(s.p[k],s.p.slice(0,k));}catch(e){console.warn('marcador',e);}
   const at=q?q.p:s.p[k].slice();if(q)s.p[k]=q.p.slice();ANG.mkRes={ok:!!q,p:at,r:q?q.r:0};
   clearTimeout(ANG.mkT);ANG.mkT=setTimeout(()=>{ANG.mkRes=null;if(ANG.img){angDraw();angHint();}},2500);}
+
+/* ---------- ✨ colocar todos los puntos solos ----------
+   1) MediaPipe dice hacia dónde mira el ciclista y por dónde cae cada articulación; 2) cerca de ahí se busca el dot (negro sobre claro o
+   blanco sobre oscuro) y el punto va a su centro; 3) si hay varios candidatos, decide la proporción de segmentos: la de otra captura de
+   este ciclista o, si no hay, la de los estudios guardados en este navegador. Verde = sobre un dot; naranja = estimado. */
+// Desfase medio dot − MediaPipe (en longitudes de fémur; x + hacia delante) y dispersión. Se afina con lo que se va guardando.
+const AUTO_OFF={cabeza:[0,0],hombro:[.01,-.11],codo:[.04,-.03],mano:[-.05,-.05],troc:[-.01,0],rodilla:[.01,.01],tobillo:[-.055,0],talon:[-.015,.057],puntera:[-.03,.11]};
+const AUTO_SIG={hombro:.085,codo:.065,mano:.075,troc:.08,rodilla:.06,tobillo:.055,talon:.048,puntera:.06,l5:.085};
+const AUTO_LINK={hombro:'troc',codo:'hombro',mano:'codo',tobillo:'rodilla',talon:'tobillo',puntera:'tobillo',l5:'troc'};
+const autoLearn=()=>{try{return JSON.parse(LS.get('mk_off')||'{}')||{};}catch(e){return {};}};
+function autoOff(k){const a=AUTO_OFF[k],l=autoLearn()[k];return l&&l[0]>0?[(a[0]*3+l[1]*l[0])/(3+l[0]),(a[1]*3+l[2]*l[0])/(3+l[0])]:a;}
+function autoRatios(sh){   // longitudes de segmento / fémur de un modelo ya marcado
+  const K=bikeKeys(sh),P=Object.fromEntries(K.map((k,i)=>[k,sh.p[i]]));if(!P.troc||!P.rodilla)return null;const F=dist(P.troc,P.rodilla);if(!(F>5))return null;
+  const r={};Object.entries(AUTO_LINK).forEach(([k,q])=>{if(P[k]&&P[q])r[k]=dist(P[k],P[q])/F;});return r;}
+let AUTO_REG=null;
+async function autoRegistry(){   // proporciones medias de los estudios guardados (uno a uno, sin cargar todos a la vez)
+  if(AUTO_REG)return AUTO_REG;const acc={};
+  try{await new Promise((res,rej)=>{const t=DB.db.transaction('cases','readonly'),q=t.objectStore('cases').openCursor();
+    q.onsuccess=()=>{const c=q.result;if(!c)return;try{(c.value.imgs||[]).forEach(im=>annShapes(im).forEach(sh=>{if(sh.t!=='bike')return;const r=autoRatios(sh);if(r)Object.entries(r).forEach(([k,v])=>(acc[k]=acc[k]||[]).push(v));}));}catch(e){}c.continue();};
+    t.oncomplete=res;t.onerror=()=>rej(t.error);});}catch(e){console.warn('registro',e);}
+  AUTO_REG={};Object.entries(acc).forEach(([k,a])=>{if(a.length<4)return;const m=a.reduce((x,y)=>x+y,0)/a.length;AUTO_REG[k]=[m,Math.max(.08,Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length)/m)];});return AUTO_REG;}
+async function autoRefs(){
+  for(const [i,im] of CUR.imgs.entries()){if(i===ANG.i)continue;for(const sh of annShapes(im))if(sh.t==='bike'){const r=autoRatios(sh);if(r)return Object.fromEntries(Object.entries(r).map(([k,v])=>[k,[v,.05]]));}}   // mismo ciclista
+  return autoRegistry();}
+async function angPose(cv){   // 33 puntos de MediaPipe sobre una imagen fija
+  if(!ANG.mp){const mod=await import(MP_BASE+'/vision_bundle.mjs'),fs=await mod.FilesetResolver.forVisionTasks(MP_BASE+'/wasm');
+    const opt=d=>({baseOptions:{modelAssetPath:MP_MODELS.heavy,delegate:d},runningMode:'IMAGE',numPoses:1});
+    try{ANG.mp=await mod.PoseLandmarker.createFromOptions(fs,opt('GPU'));}catch(e){ANG.mp=await mod.PoseLandmarker.createFromOptions(fs,opt('CPU'));}}
+  const r=ANG.mp.detect(cv);return r&&r.landmarks&&r.landmarks[0]||null;}
+function autoSolve(L,set,refs){   // L = puntos de MediaPipe (0–1) → {p,ok,mp,F,dir}
+  const X=i=>[L[i].x*ANG.W,L[i].y*ANG.H],vis=j=>['troc','rodilla','tobillo','talon','puntera','codo','mano'].reduce((s,k)=>s+(L[MP_IDX[k][j]].visibility??1),0),j=vis(0)>=vis(1)?0:1;
+  const M={};Object.entries(MP_IDX).forEach(([k,ix])=>M[k]=X(ix[j]));
+  M.puntera=[0,1].map(z=>M.puntera[z]+.36*(M.talon[z]-M.puntera[z]));   // el dot va en el 5.º metatarsiano, por detrás de la punta que da MediaPipe
+  let F=dist(M.troc,M.rodilla);if(!(F>20))return null;const dir=M.hombro[0]<M.troc[0]?-1:1,E={},P={},ok={},near=k=>k==='l5'||(L[MP_IDX[k][j]].visibility??1);
+  Object.keys(M).forEach(k=>{const o=autoOff(k);E[k]=[M[k][0]+dir*o[0]*F,M[k][1]+o[1]*F];});
+  const cm=F/42,F0=F,want=BIKE_SETS[set],placed=[],rs=[];
+  for(const k of ['troc','rodilla','hombro','l5','codo','mano','tobillo','talon','puntera']){
+    if(k==='l5'){const T=P.troc,S=P.hombro,v=[S[0]-T[0],S[1]-T[1]];let n=[-v[1],v[0]];if(n[1]>0)n=[-n[0],-n[1]];if(n[0]*dir>0)n=[-n[0],-n[1]];E.l5=[T[0]+.24*v[0]+.10*n[0],T[1]+.24*v[1]+.10*n[1]];}
+    const q=AUTO_LINK[k],e=E[k].slice();
+    if(q&&ok[q]&&k!=='l5'){const w=.6;e[0]+=w*(P[q][0]-E[q][0]);e[1]+=w*(P[q][1]-E[q][1]);}   // si el anterior se ha movido a su dot, este también
+    const sg=AUTO_SIG[k]*F0,ref=q&&refs&&refs[k];
+    const foot=k==='tobillo'||k==='talon'||k==='puntera',md=rs.length>=3?rs.slice().sort((a,b)=>a-b)[rs.length>>1]:0;   // los dots son todos del mismo tamaño: descarta reloj, cierres, letras…
+    const b=angMkFind(e,placed,{R:sg*2.3,dot:1.5*cm,ar:{tobillo:3.2,talon:2.4,puntera:2}[k]||2.2,score:(Z,r)=>{const rc=r/cm;if(rc>2.8||rc<.12||(md&&(r<md*(foot?.8:.5)||r>md*(k==='tobillo'?1.75:1.5))))return 0;
+      let w=Math.exp(-(dist(Z,e)**2)/(2*sg*sg))*(rc>=.8&&rc<=2.2?1:rc>=.25?.8:.5);
+      if(ref&&ok[q]){const d=(dist(Z,P[q])/F/ref[0]-1)/ref[1];w*=.25+.75*Math.exp(-d*d/2);}return w;}});
+    ok[k]=!!b&&b.sc>=(foot?11:10)&&(!foot||(b.iso>=.4&&b.col<=60));if(ok[k])rs.push(b.r);P[k]=ok[k]?b.p:e;if(ok[k])placed.push(b.p);
+    if(k==='rodilla'&&ok.troc&&ok.rodilla)F=dist(P.troc,P.rodilla);}
+  P.cabeza=E.cabeza;ok.cabeza=null;   // la cabeza no lleva dot
+  return {p:want.map(k=>P[k].slice()),ok:want.map(k=>ok[k]),keys:want,mp:M,F:F0,dir,n:want.filter(k=>ok[k]).length,vis:near('rodilla')};}
+function autoWarn(r){   // ¿la rodilla está en un rango posible para esta captura?
+  const im=CUR.imgs[ANG.i],c=String(im&&im.cap||''),t=/180/.test(c)?[10,62]:/90/.test(c)?[45,115]:null,i=k=>r.keys.indexOf(k);if(!t||i('rodilla')<0)return '';
+  const f=180-angDeg(r.p[i('troc')],r.p[i('rodilla')],r.p[i('tobillo')]);
+  return f<t[0]||f>t[1]?W(` Ojo: la rodilla sale a ${Math.round(f)}° de flexión, raro para una captura a ${/180/.test(c)?180:90}: revisa el fotograma y los puntos.`,` Careful: the knee shows ${Math.round(f)}° of flexion, unusual for a ${/180/.test(c)?180:90} capture: check the frame and the points.`):'';}
+async function angAuto(fromCam){
+  if(!ANG.img||ANG.busy)return;ANG.busy=true;const img=ANG.img,say=t=>{$('#ang-hint').textContent=t;};
+  if(!BIKE_TOOL[ANG.tool])angSetTool('bike');const set=BIKE_TOOL[ANG.tool];
+  try{
+    say(W('✨ Buscando al ciclista y sus dots… (la primera vez tarda un poco, se descarga el modelo)','✨ Finding the rider and the dots… (slower the first time, the model is downloaded)'));
+    const cv=document.createElement('canvas');cv.width=ANG.W;cv.height=ANG.H;const c=cv.getContext('2d');if(ANG.flip){c.translate(ANG.W,0);c.scale(-1,1);}c.drawImage(img,0,0,ANG.W,ANG.H);const fl=ANG.flip;
+    const refs=await autoRefs(),L=await angPose(cv);
+    if(ANG.img!==img||ANG.flip!==fl||(fromCam&&(ANG.cur||ANG.shapes.length)))return;   // se cerró, se giró o ya se está marcando a mano
+    const r=L&&autoSolve(L,set,refs);
+    if(!r)return toast(W('No veo bien al ciclista en esta imagen. Marca los puntos a mano.','I cannot see the rider clearly in this image. Mark the points by hand.'),1);
+    const tot=r.ok.filter(x=>x!==null).length;
+    if(fromCam&&r.n<Math.min(3,tot))return toast(W(`Solo veo ${r.n} dots: no coloco nada solo. Márcalos a mano o pulsa «✨ Colocar puntos» para estimarlos.`,`Only ${r.n} dots found: nothing placed. Mark them by hand or press "✨ Place points" to estimate them.`));
+    angPush();ANG.cur=null;const sh={t:'bike',p:r.p};if(set!=='full')sh.set=set;
+    ANG.shapes=ANG.shapes.filter(x=>!(x.t==='bike'&&(x.set||'full')===set));ANG.shapes.push(sh);ANG.auto={sh,ok:r.ok,r};
+    angList();angDraw();const miss=r.keys.filter((k,i)=>r.ok[i]===false).map(k=>k==='l5'?'L5':(LANG==='en'?T(BIKE_NAME[k]):BIKE_NAME[k]).toLowerCase());
+    ANG.autoMsg=W(`✨ ${r.n} de ${tot} puntos sobre su dot (verde).`,`✨ ${r.n} of ${tot} points on their dot (green).`)+(miss.length?W(` Estimados, revísalos y arrástralos (naranja): ${miss.join(', ')}.`,` Estimated, check and drag them (orange): ${miss.join(', ')}.`):'')+(set!=='low'?W(' La cabeza siempre es estimada.',' The head is always estimated.'):'')+autoWarn(r);
+    if(bikeKeys(sh).includes('rodilla')&&!caseFemur())setTimeout(angAskFemur,80);
+  }catch(e){console.warn('auto',e);toast(W('No se pudo cargar MediaPipe (¿sin conexión?). Marca los puntos a mano: se centran igual en el dot.','MediaPipe could not be loaded (offline?). Mark the points by hand: they still snap to the dot.'),1);}
+  finally{ANG.busy=false;if(ANG.img===img)angHint();}}
+function autoSaveLearn(){   // al guardar: aprende dónde pone el técnico cada dot respecto a MediaPipe
+  const A=ANG.auto;if(!A||!ANG.shapes.some(x=>x===A.sh))return;const o=autoLearn();
+  A.r.keys.forEach((k,i)=>{if(!A.r.mp[k]||!(A.ok[i]===true||A.ok[i]==='hand'))return;const z=[(A.sh.p[i][0]-A.r.mp[k][0])*A.r.dir/A.r.F,(A.sh.p[i][1]-A.r.mp[k][1])/A.r.F];
+    if(Math.hypot(...z)>.35)return;const l=o[k]||[0,0,0],n=Math.min(l[0],19);o[k]=[n+1,(l[1]*n+z[0])/(n+1),(l[2]*n+z[1])/(n+1)].map(x=>Math.round(x*1e4)/1e4);});
+  LS.set('mk_off',JSON.stringify(o));}
+function angAutoBtn(){const b=$('#ang-auto');if(!b)return;b.textContent='✨ '+W('Colocar puntos','Place points');b.title=W('Busca al ciclista y coloca todos los puntos del modelo elegido (Bici, Tren superior o Tren inferior) sobre sus dots.','Finds the rider and places all the points of the chosen model (Bike, Upper or Lower body) on the dots.');
+  $('#ang-auto-l span').textContent=W('solo, al sacar la captura','automatically, on capture');$('#ang-auto-on').checked=LS.get('ang_auto')!=='0';}
 
 /* ---------- interacción ---------- */
 function angPt(e){const r=$('#ang-canvas').getBoundingClientRect();return [Math.min(ANG.W,Math.max(0,(e.clientX-r.left)/ANG.css)),Math.min(ANG.H,Math.max(0,(e.clientY-r.top)/ANG.css))];}
@@ -3180,7 +3262,7 @@ function angMove(e){
   if(d){
     if(d.k==='cur'){if(ANG.cur){ANG.cur.p[d.pi]=p;axFix(ANG.cur,d.pi);}}
     else{const s=ANG.shapes[d.si];if(s){
-      if(d.k==='pt'){s.p[d.pi]=p;if(s.ax){const o=s.p[d.pi?0:1],dd=axDir(s.ax),t=(o[0]-p[0])*dd[0]+(o[1]-p[1])*dd[1];o[0]=p[0]+t*dd[0];o[1]=p[1]+t*dd[1];}}
+      if(d.k==='pt'){s.p[d.pi]=p;if(ANG.auto&&ANG.auto.sh===s)ANG.auto.ok[d.pi]='hand';if(s.ax){const o=s.p[d.pi?0:1],dd=axDir(s.ax),t=(o[0]-p[0])*dd[0]+(o[1]-p[1])*dd[1];o[0]=p[0]+t*dd[0];o[1]=p[1]+t*dd[1];}}
       else if(d.k==='move'){const dx=p[0]-d.last[0],dy=p[1]-d.last[1];s.p=s.p.map(q=>[q[0]+dx,q[1]+dy]);d.last=p;}
       else if(d.k==='label')s.lo[d.key]=[d.orig[0]+p[0]-d.start[0],d.orig[1]+p[1]-d.start[1]];
       angList();}}
@@ -3232,7 +3314,7 @@ function angCalibrate(si){
 }
 function angClose(){$('#m-ang').classList.remove('on');ANG.img=null;ANG.ptr=null;}
 function angSave(back){   // back===true: guarda y vuelve a la grabación para elegir otro fotograma
-  const im=CUR.imgs[ANG.i];if(!im)return angClose();ANG.cur=null;
+  const im=CUR.imgs[ANG.i];if(!im)return angClose();ANG.cur=null;try{autoSaveLearn();}catch(e){console.warn(e);}
   if(!ANG.shapes.length&&!ANG.flip){if(im.base)im.src=im.base;delete im.base;delete im.ann;}
   else{
     const c=document.createElement('canvas');c.width=ANG.W;c.height=ANG.H;angRender(c.getContext('2d'),angU(),{});
@@ -3281,6 +3363,7 @@ function bindCapture(){
   cv.onpointerleave=()=>{if(!ANG.drag){ANG.ptr=null;angDraw();}};
   $('#ang-t-angle').onclick=()=>angSetTool('angle');$('#ang-t-line').onclick=()=>angSetTool('line');$('#ang-t-bike').onclick=()=>angSetTool('bike');$('#ang-t-bikeup').onclick=()=>angSetTool('bikeup');$('#ang-t-bikelow').onclick=()=>angSetTool('bikelow');
   $('#ang-mk').onclick=()=>{LS.set('ang_mk',angMkOn()?'0':'1');angMkBtn();toast(angMkOn()?W('Los puntos se centran solos en la pegatina.','Points snap to the sticker.'):W('Puntos a mano, con la lupa.','Points placed by hand, with the magnifier.'));};
+  $('#ang-auto').onclick=()=>angAuto(false);$('#ang-auto-on').onchange=e=>LS.set('ang_auto',e.target.checked?'1':'0');
   $('#ang-cal').onclick=angCalStart;$('#ang-flip').onclick=angMirror;
   const gset=g=>{ANG.grid=ANG.grid===g?0:g;LS.set('ang_grid',String(ANG.grid));angButtons();angDraw();};
   $('#ang-grid').onclick=()=>gset(1);$('#ang-grid2').onclick=()=>gset(2);
