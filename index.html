@@ -509,7 +509,7 @@ body.pdfcap .repwrap{display:block;padding:0}
   <div class="box wide">
     <div class="mh"><h3 id="ang-title">Ángulos</h3>
       <button class="btn tool on" id="ang-t-angle" title="Vértice primero y luego un toque por brazo">∠ Ángulo</button><button class="btn tool" id="ang-t-line">／ Línea</button><button class="btn tool" id="ang-t-hline" title="Línea horizontal (0°): toca 2 puntos">― Horizontal</button><button class="btn tool" id="ang-t-vref" title="Toca 2 puntos sobre la plomada o el marco de una puerta: si la cámara estaba girada, corrige el tronco, el pie, el KOPS y las líneas">⊥ Plomada</button><button class="btn tool" id="ang-t-vline" title="Línea vertical (90°): toca 2 puntos">| Vertical</button><button class="btn tool" id="ang-t-bike" title="Modelo de 10 puntos">🚲 Bici</button><button class="btn tool" id="ang-t-bikeup" title="Modelo de 6 puntos: trocánter, L5, hombro, cabeza, codo y mano">Tren superior</button><button class="btn tool" id="ang-t-bikelow" title="Modelo de 5 puntos: trocánter, rodilla, tobillo, talón y puntera">Tren inferior</button>
-      <button class="btn tool" id="ang-cal" title="Indica la medida real de una línea">📏 Calibrar</button><button class="btn tool" id="ang-grid" title="Cuadrícula de ayuda (no se guarda en la imagen)">▦ Cuadrícula</button><button class="btn tool" id="ang-grid2" title="Cuadrícula densa de cuadros iguales, con los ejes centrales marcados (no se guarda en la imagen)">▦ Cuadrícula 2</button><button class="btn tool" id="ang-flip" title="Voltear la imagen horizontalmente">⇋ Espejo</button>
+      <button class="btn tool" id="ang-cal" title="Indica la medida real de una línea">📏 Calibrar</button><button class="btn tool" id="ang-grid" title="Cuadrícula de ayuda (no se guarda en la imagen)">▦ Cuadrícula</button><button class="btn tool" id="ang-grid2" title="Cuadrícula densa de cuadros iguales, con los ejes centrales marcados (no se guarda en la imagen)">▦ Cuadrícula 2</button><button class="btn tool" id="ang-mk" data-notr></button><button class="btn tool" id="ang-flip" title="Voltear la imagen horizontalmente">⇋ Espejo</button>
       <button class="btn" id="ang-undo" title="Ctrl+Z">↶ Deshacer</button><button class="btn" id="ang-clear">Borrar todo</button></div>
     <p class="note" id="ang-hint"></p>
     <div class="angwrap"><canvas id="ang-canvas"></canvas></div>
@@ -3029,7 +3029,7 @@ async function angOpen(i){
   ANG.shapes=JSON.parse(JSON.stringify(annShapes(im))).map(s=>{   // compatibilidad con la primera versión (vértice en medio)
     if(s.t==='angle'&&s.o!=='v'&&s.p.length===3){s.p=[s.p[1],s.p[0],s.p[2]];s.o='v';}
     if(s.t==='angle'&&!s.c)s.c=ANG_PAL[0];return s;});
-  ANG.cur=null;ANG.drag=null;ANG.ptr=null;ANG.mode=null;ANG.hist=[];ANG.grid=+(LS.get('ang_grid')||0)||0;
+  ANG.cur=null;ANG.drag=null;ANG.ptr=null;ANG.mode=null;ANG.mkRes=null;ANG.hist=[];ANG.grid=+(LS.get('ang_grid')||0)||0;
   try{ANG.img=await loadImg(im.base||im.src);}catch(e){return toast('No se pudo abrir la imagen.',1);}
   ANG.W=ANG.img.naturalWidth;ANG.H=ANG.img.naturalHeight;
   $('#ang-title').textContent='Ángulos · '+(im.cap||'imagen');
@@ -3047,6 +3047,7 @@ function angDraw(){
   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);
   const u=Math.max(angU(),1.5/ANG.css);   // en pantalla, trazos nunca más finos de ~1,5 px
   ANG.hits=[];c.setTransform(ANG.sc,0,0,ANG.sc,0,0);angRender(c,u,{preview:true,rec:true,grid:ANG.grid,gw:1/ANG.css});
+  if(ANG.mkRes){const m=ANG.mkRes;c.beginPath();c.arc(m.p[0],m.p[1],Math.max(m.r*2,11/ANG.css),0,Math.PI*2);c.strokeStyle=m.ok?'#22c55e':'#f59e0b';c.lineWidth=2.5/ANG.css;c.stroke();}
   // lupa (3×) en la esquina contraria al puntero
   const p=ANG.ptr;if(!p)return;const d=window.devicePixelRatio||1,R=Math.min(75*d,cv.width/5),Z=3,s=ANG.sc*Z;
   const cx=p[0]*ANG.sc>cv.width/2?R+8*d:cv.width-R-8*d,cy=(p[1]*ANG.sc>cv.height/2)?R+8*d:cv.height-R-8*d;
@@ -3088,9 +3089,49 @@ function angHint(){
         +(!ANG.cur&&done?W(' Para ajustar el modelo ya hecho, arrastra sus puntos o etiquetas.',' To adjust the finished model, drag its points or labels.'):'');}}
   else if(n>=10)t='';
   else t=(ANG.cur?'':'Bici: ')+`toca ${BIKE_PTS[n][1]} (${n+1}/10). Orden: trocánter, L5, hombro, cabeza, codo, mano, rodilla, tobillo, talón y puntera.`+(!ANG.cur&&ANG.shapes.some(s=>s.t==='bike')?' Para ajustar el modelo ya hecho, arrastra sus puntos o etiquetas.':'');
-  $('#ang-hint').textContent=t;
+  const mr=ANG.mkRes;if(mr)t=(mr.ok?W('🧲 Centrado en el marcador. ','🧲 Snapped to the marker. '):W('⚠ Aquí no veo un marcador claro: el punto se queda donde has tocado (arrástralo para afinar con la lupa). ','⚠ No clear marker here: the point stays where you tapped (drag it to fine-tune with the magnifier). '))+t.charAt(0).toUpperCase()+t.slice(1);
+  $('#ang-hint').textContent=t;angMkBtn();
 }
 function angSetTool(t){ANG.tool=t;ANG.cur=null;ANG.mode=null;angButtons();angHint();angDraw();}
+
+/* ---------- 🧲 centrar en el marcador ----------
+   Al colocar un punto se busca cerca una pegatina: una mancha pequeña y compacta, más clara u oscura que lo que la rodea (la misma
+   idea que en Tracking). Si la hay, el punto va a su centro. Arrastrar un punto ya puesto es siempre manual, con la lupa. */
+const angMkOn=()=>LS.get('ang_mk')!=='0';
+function angMkBtn(){const b=$('#ang-mk');if(!b)return;b.textContent='🧲 '+W('Centrar en marcador','Snap to marker');b.classList.toggle('on',angMkOn());
+  b.title=W('Al tocar cerca de una pegatina, el punto se coloca solo en su centro. Para ponerlo a mano: arrastra el punto, o mantén Mayús al hacer clic.','When you tap near a sticker, the point goes to its centre. To place it by hand: drag the point, or hold Shift while clicking.');}
+function angMkFind(p,avoid){
+  const U=Math.max(ANG.W,ANG.H)/640,Rm=Math.min(24*U,Math.max(11*U,13/ANG.css)),mx=Math.ceil(Rm+16*U);
+  const x0=Math.max(0,Math.floor(p[0]-mx)),y0=Math.max(0,Math.floor(p[1]-mx)),w=Math.min(ANG.W,Math.ceil(p[0]+mx))-x0,h=Math.min(ANG.H,Math.ceil(p[1]+mx))-y0;if(w<8||h<8)return null;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d',{willReadFrequently:true});
+  if(ANG.flip){c.translate(ANG.W-x0,-y0);c.scale(-1,1);c.drawImage(ANG.img,0,0,ANG.W,ANG.H);}else c.drawImage(ANG.img,-x0,-y0,ANG.W,ANG.H);
+  const g=mkGray(c,0,0,w,h);let best=null;const seen=new Int32Array(w*h);let id=0;
+  for(const b of [3*U,6*U]){const t=mkTop(g,w,h,Math.max(2,Math.round(b)));
+    for(const pol of [1,-1]){
+      const C=[];for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const v=t[y*w+x]*pol;if(v<16||Math.hypot(x0+x+.5-p[0],y0+y+.5-p[1])>Rm)continue;
+        let mxm=true;for(let j=-1;j<2&&mxm;j++)for(let i=-1;i<2;i++)if((i||j)&&t[(y+j)*w+x+i]*pol>v){mxm=false;break;}if(mxm)C.push([v,x,y]);}
+      C.sort((a,b)=>b[0]-a[0]);
+      for(const [,cx,cy] of C.slice(0,8)){
+        const ring=[],rr=Math.max(3,b*1.5);for(let a=0;a<24;a++){const X=Math.round(cx+rr*Math.cos(a*Math.PI/12)),Y=Math.round(cy+rr*Math.sin(a*Math.PI/12));if(X>=0&&Y>=0&&X<w&&Y<h)ring.push(g[Y*w+X]*pol);}
+        ring.sort((a,b)=>a-b);const pk=g[cy*w+cx]*pol,bg=ring[ring.length>>1],hi=ring[Math.floor(ring.length*.85)],con=pk-bg;
+        if(con<42||pk-hi<con*.4)continue;                       // tiene que destacar en casi todo su contorno (no un borde ni una raya)
+        const lv=pk-con*.5,q=[cy*w+cx];id++;seen[q[0]]=id;let n=0,sx=0,sy=0,sw=0,sxx=0,syy=0,sxy=0,bad=false;const lim=Math.PI*rr*rr;
+        while(q.length){const k=q.pop(),X=k%w,Y=(k-X)/w,wt=g[k]*pol-lv;if(X===0||Y===0||X===w-1||Y===h-1||++n>lim){bad=true;break;}
+          sx+=X*wt;sy+=Y*wt;sw+=wt;sxx+=X*X*wt;syy+=Y*Y*wt;sxy+=X*Y*wt;
+          for(const o of [k-1,k+1,k-w,k+w])if(seen[o]!==id&&g[o]*pol>lv){seen[o]=id;q.push(o);}}
+        if(bad||!sw||n<2)continue;
+        const mxx=sx/sw,my=sy/sw,a=sxx/sw-mxx*mxx+.08,d=syy/sw-my*my+.08,e=sxy/sw-mxx*my,tr=a+d,ds=Math.sqrt(Math.max(0,(a-d)**2/4+e*e)),ar=Math.sqrt((tr/2+ds)/Math.max(.02,tr/2-ds));
+        if(ar>2.2)continue;                                     // alargado: radio, cable, costura…
+        const P=[x0+mxx+.5,y0+my+.5],D=dist(P,p);if(D>Rm||(avoid||[]).some(z=>dist(z,P)<2*U))continue;
+        const sc=Math.min(con,120)*Math.exp(-D*D/(2*(Rm*.5)**2))/Math.sqrt(ar);
+        if(!best||sc>best.sc)best={p:P,sc,con,ar,n,r:Math.sqrt(n/Math.PI),pol};}}}
+  return best&&best.sc>=12?best:null;}
+function angMkPlace(manual){   // al soltar un punto recién puesto
+  const s=ANG.cur,k=s&&s.p.length-1;ANG.mkRes=null;if(!s||!angMkOn()||manual||!(s.t==='bike'||s.t==='angle'))return;
+  if(s.t==='bike'&&bikeKeys(s)[k]==='cabeza')return;   // la cabeza no lleva pegatina
+  let q=null;try{q=angMkFind(s.p[k],s.p.slice(0,k));}catch(e){console.warn('marcador',e);}
+  const at=q?q.p:s.p[k].slice();if(q)s.p[k]=q.p.slice();ANG.mkRes={ok:!!q,p:at,r:q?q.r:0};
+  clearTimeout(ANG.mkT);ANG.mkT=setTimeout(()=>{ANG.mkRes=null;if(ANG.img){angDraw();angHint();}},2500);}
 
 /* ---------- interacción ---------- */
 function angPt(e){const r=$('#ang-canvas').getBoundingClientRect();return [Math.min(ANG.W,Math.max(0,(e.clientX-r.left)/ANG.css)),Math.min(ANG.H,Math.max(0,(e.clientY-r.top)/ANG.css))];}
@@ -3121,7 +3162,7 @@ function angDown(e){
     ANG.cur.p.push(p);axFix(ANG.cur,ANG.cur.p.length-1);ANG.drag={k:'cur',pi:ANG.cur.p.length-1};angHint();angDraw();return;}
   let h=angHitTest(p);
   const pset=BIKE_TOOL[ANG.tool]!=='full'&&BIKE_TOOL[ANG.tool];
-  if(h&&pset&&!ANG.shapes.some(s=>s.t==='bike'&&s.set===pset)){if(h.k==='pt'){const q=ANG.shapes[h.si].p[h.pi];p[0]=q[0];p[1]=q[1];}h=null;}   // aún no hay modelo de este tren: el toque empieza uno nuevo (si cae en un punto, p. ej. el trocánter, lo comparte)
+  if(h&&pset&&!ANG.shapes.some(s=>s.t==='bike'&&s.set===pset)){if(h.k==='pt'){const q=ANG.shapes[h.si].p[h.pi];p[0]=q[0];p[1]=q[1];ANG.shared=true;}h=null;}   // aún no hay modelo de este tren: el toque empieza uno nuevo (si cae en un punto, p. ej. el trocánter, lo comparte)
   if(h){angPush();const s=ANG.shapes[h.si];
     if(h.k==='move')h.last=p;
     if(h.k==='label'){s.lo=s.lo||{};h.start=p;h.orig=(s.lo[h.key]||[0,0]).slice();}
@@ -3148,6 +3189,7 @@ function angMove(e){
 }
 function angUp(e){
   if(e&&e.pointerId!=null&&ANG.pid!=null&&e.pointerId!==ANG.pid)return;
+  if(ANG.drag&&ANG.drag.k==='cur')angMkPlace((e&&e.shiftKey)||ANG.shared);ANG.shared=false;
   ANG.drag=null;ANG.pid=null;
   if(ANG.cur&&ANG.cur.p.length>=shapeN(ANG.cur)){const done=ANG.cur;angPush();if(done.t==='vref')ANG.shapes=ANG.shapes.filter(x=>x.t!=='vref');ANG.shapes.push(done);ANG.cur=null;
     if(done.t==='vref'){ANG.shapes.forEach(x=>{if(x.ax)axFix(x,1);});toast(W(`Plomada: cámara girada ${fmtRot(angRot())}. Tronco, pie, KOPS y líneas ya van corregidos.`,`Plumb line: camera rotated ${fmtRot(angRot())}. Trunk, foot, KOPS and lines are now corrected.`));}
@@ -3238,6 +3280,7 @@ function bindCapture(){
   const cv=$('#ang-canvas');cv.onpointerdown=angDown;cv.onpointermove=angMove;cv.onpointerup=angUp;cv.onpointercancel=angUp;cv.onlostpointercapture=e=>{if(ANG.drag)angUp(e);};
   cv.onpointerleave=()=>{if(!ANG.drag){ANG.ptr=null;angDraw();}};
   $('#ang-t-angle').onclick=()=>angSetTool('angle');$('#ang-t-line').onclick=()=>angSetTool('line');$('#ang-t-bike').onclick=()=>angSetTool('bike');$('#ang-t-bikeup').onclick=()=>angSetTool('bikeup');$('#ang-t-bikelow').onclick=()=>angSetTool('bikelow');
+  $('#ang-mk').onclick=()=>{LS.set('ang_mk',angMkOn()?'0':'1');angMkBtn();toast(angMkOn()?W('Los puntos se centran solos en la pegatina.','Points snap to the sticker.'):W('Puntos a mano, con la lupa.','Points placed by hand, with the magnifier.'));};
   $('#ang-cal').onclick=angCalStart;$('#ang-flip').onclick=angMirror;
   const gset=g=>{ANG.grid=ANG.grid===g?0:g;LS.set('ang_grid',String(ANG.grid));angButtons();angDraw();};
   $('#ang-grid').onclick=()=>gset(1);$('#ang-grid2').onclick=()=>gset(2);
