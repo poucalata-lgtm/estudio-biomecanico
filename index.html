@@ -440,7 +440,7 @@ body.pdfcap .repwrap{display:block;padding:0}
     </div>
     <div data-notr style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>💾 Copia de seguridad de la herramienta</b>
       <p class="note" style="margin:4px 0 8px">Código de la web y guía para volver a montarla en otro sitio (GitHub, otro alojamiento u otra IA). No incluye datos de ciclistas. Al conectar Drive se actualiza sola cuando hay una versión nueva. <span id="bk-info"></span></p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bk-drive">☁ Guardar copia en Drive ahora</button><button class="btn" id="bk-dl">⬇ Descargar copia</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bk-drive">☁ Guardar copia en Drive ahora</button><button class="btn" id="bk-dl">⬇ Descargar copia</button></div><p id="bk-res" style="margin:8px 0 0;font-size:13px;font-weight:600"></p></div>
   </div>
 </div>
 
@@ -2074,6 +2074,7 @@ async function bkRun(manual){
     if(!dir&&!manual){const r=await GD.api(`files/${GD.root}?fields=ownedByMe&supportsAllDrives=true`);if(!r.ownedByMe)return false;}   // para no crear una carpeta repetida desde la cuenta del compañero
     const files=await bkFiles(),sha=await bkSha(files.map(f=>f[1]).join('\n'));
     if(!dir)dir=await GD.api('files?fields=id,name&supportsAllDrives=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:BK.name,mimeType:MIME_DIR,parents:[GD.root]})});
+    LS.set('bk_dir',dir.id);
     const have=await GD.list(`'${dir.id}' in parents and trashed=false`,'files(id,name,appProperties)'),find=n=>have.find(f=>f.name===n),cur=find('index.html');
     if(cur&&cur.appProperties&&cur.appProperties.sha===sha){LS.set('bk_last',new Date().toISOString());return 'same';}
     const put=async(n,t,type,props)=>{const f=find(n),meta={name:n,...(props?{appProperties:props}:{})};if(!f)meta.parents=[dir.id];await GD.upload(meta,new Blob([t],{type}),f&&f.id);};
@@ -2087,10 +2088,16 @@ function bkAuto(){setTimeout(()=>bkRun(false).then(r=>{if(r==='saved')toast(W('C
 function bkLabel(){const e=$('#bk-info');if(!e)return;const t=LS.get('bk_last');
   e.textContent=t?W('Última comprobación: ','Last check: ')+new Date(t).toLocaleString(LANG==='en'?'en-GB':'es-ES',{dateStyle:'short',timeStyle:'short'}):W('Todavía no hay copia hecha desde este navegador.','No backup made from this browser yet.');}
 function bindBackup(){
+  const say=(t,c,link)=>{const e=$('#bk-res'),d=LS.get('bk_dir');e.style.color=c;e.innerHTML=esc(t)+(link&&d?` <a href="https://drive.google.com/drive/folders/${encodeURIComponent(d)}" target="_blank" rel="noopener">${esc(W('Abrir la carpeta','Open the folder'))}</a>`:'');};
+  $('#bk-res').textContent='';
   $('#bk-drive').onclick=async()=>{const b=$('#bk-drive');b.disabled=true;
-    try{if(!GD.ok)await driveConnect();if(!GD.ok)throw new Error(W('conecta antes la carpeta de Drive en «Casos y Excel»','connect the Drive folder first in "Cases and Excel"'));
-      const r=await bkRun(true);toast(r==='same'?W('La copia de Drive ya estaba al día.','The Drive backup was already up to date.'):r==='saved'?W('Copia guardada en Drive › ','Backup saved in Drive › ')+BK.name:W('Ya hay una copia en marcha.','A backup is already running.'));}
-    catch(e){toast(W('No se pudo hacer la copia: ','Backup failed: ')+e.message,1);}
+    try{if(!GD.ok){say(W('Conectando con Drive…','Connecting to Drive…'),'#475569');await driveConnect();}
+      if(!GD.ok)throw new Error(W('conecta antes la carpeta de Drive en «Casos y Excel»','connect the Drive folder first in "Cases and Excel"'));
+      say(W('Guardando la copia…','Saving the backup…'),'#475569');let r=await bkRun(true);
+      for(let i=0;r===false&&i<60;i++){await new Promise(z=>setTimeout(z,1000));if(!BK.busy)r=await bkRun(true);}   // si estaba en marcha la automática, se espera
+      if(!r)throw new Error(W('hay otra copia en marcha; prueba en un minuto','another backup is running; try again in a minute'));
+      say(r==='same'?W('✓ La copia de Drive ya estaba al día.','✓ The Drive backup was already up to date.'):W('✓ Copia guardada en Drive.','✓ Backup saved in Drive.'),'#15803d',1);}
+    catch(e){say(W('✗ No se ha guardado: ','✗ Not saved: ')+e.message,'#b91c1c');}
     b.disabled=false;bkLabel();};
   $('#bk-dl').onclick=async()=>{try{for(const [n,t,type] of await bkFiles()){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);await new Promise(r=>setTimeout(r,400));}}
     catch(e){toast(W('No se pudo descargar: ','Download failed: ')+e.message,1);}};}
