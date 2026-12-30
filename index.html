@@ -354,7 +354,8 @@ body.pdfcap .repwrap{display:block;padding:0}
 
     <h3 data-es="1 · Vídeo" data-en="1 · Video"></h3>
     <div class="trk-row">
-      <label class="btn"><span data-es="📎 Abrir vídeo" data-en="📎 Open video"></span><input type="file" id="trk-file" accept="video/*,.mp4,.mov,.avi,.mkv" hidden></label>
+      <button class="btn" id="trk-open" data-es="📎 Abrir vídeo" data-en="📎 Open video"></button>
+      <span id="trk-src" style="display:none;gap:6px;align-items:center"><label class="btn pri"><span data-es="💻 De este ordenador" data-en="💻 From this computer"></span><input type="file" id="trk-file" accept="video/*,.mp4,.mov,.avi,.mkv" hidden></label><button class="btn pri" id="trk-gd" data-es="☁ De Drive" data-en="☁ From Drive"></button></span>
       <span class="trk-sep"></span>
       <select id="trk-dev" data-tes="Cámara" data-ten="Camera"></select>
       <select id="trk-res"><option value="1080|100">1080p · 100 fps</option><option value="1080|60">1080p · 60 fps</option><option value="1080|30">1080p · 30 fps</option><option value="720|120">720p · 120 fps</option><option value="720|60">720p · 60 fps</option></select>
@@ -437,6 +438,9 @@ body.pdfcap .repwrap{display:block;padding:0}
       <button class="btn" onclick="closeModal()">Cancelar</button>
       <button class="btn pri" id="b-set-save">Guardar ajustes</button>
     </div>
+    <div data-notr style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>💾 Copia de seguridad de la herramienta</b>
+      <p class="note" style="margin:4px 0 8px">Código de la web y guía para volver a montarla en otro sitio (GitHub, otro alojamiento u otra IA). No incluye datos de ciclistas. Al conectar Drive se actualiza sola cuando hay una versión nueva. <span id="bk-info"></span></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bk-drive">☁ Guardar copia en Drive ahora</button><button class="btn" id="bk-dl">⬇ Descargar copia</button></div></div>
   </div>
 </div>
 
@@ -1923,6 +1927,7 @@ function openSettings(){
     toast('Logo cargado; pulsa Guardar ajustes');};
   $('#logo-reset').onclick=()=>{pendingLogo='';toast('Logo quitado; pulsa Guardar ajustes');};
   $('#set-where').innerHTML=GD.ok?`Los ajustes se guardan en la carpeta compartida (<b>${esc(GD.rootName)}</b>) y los ve también tu compañero.`:'Los ajustes se guardan en este navegador. Con la carpeta de Drive conectada, se comparten entre los dos.';
+  bindBackup();bkLabel();
   $('#set-exp').onclick=()=>{const {last_mode,...x}=SETTINGS;dlJSON(x,'ajustes.json');};
   $('#set-imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());const lm=SETTINGS.last_mode;SETTINGS={...SETTINGS_DEF,...x,last_mode:lm};
     await DB.put('kv',SETTINGS,'settings');if(GD.ok)await driveSaveSettings();buildTecList();closeModal();renderReport();toast('Ajustes importados'+(GD.ok?' y guardados en Drive':''));}catch(err){toast('Archivo de ajustes no válido',1);}};
@@ -1990,7 +1995,7 @@ const GD={
   async meta(id){return this.api(`files/${id}?fields=id,name,mimeType,modifiedTime,version,trashed,lastModifyingUser(displayName,emailAddress)&supportsAllDrives=true`);},
   async share(email){return this.api(`files/${this.root}/permissions?sendNotificationEmail=false&supportsAllDrives=true`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'user',role:'writer',emailAddress:email})});},
   /* Selector de Google: lo que el usuario elige aquí es lo único (además de lo que crea) a lo que la herramienta puede acceder */
-  async pick({folders=false,multi=false,title=''}={}){
+  async pick({folders=false,multi=false,title='',videoDir=null}={}){
     await this.ensureToken();
     await loadScript('https://apis.google.com/js/api.js');
     await new Promise(r=>gapi.load('picker',{callback:r}));
@@ -2002,6 +2007,9 @@ const GD={
       if(folders){
         b.addView(new P.DocsView(P.ViewId.FOLDERS).setOwnedByMe(false).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes(MIME_DIR).setLabel('Compartido conmigo'));
         b.addView(new P.DocsView(P.ViewId.FOLDERS).setOwnedByMe(true).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes(MIME_DIR).setLabel('Mi unidad'));
+      } else if(videoDir){   // abre directamente en la carpeta «Vídeos»; la segunda pestaña busca en todo Drive
+        b.addView(new P.DocsView(P.ViewId.DOCS).setParent(videoDir).setIncludeFolders(true).setMode(P.DocsViewMode.LIST).setLabel(W('Vídeos del estudio','Study videos')));
+        b.addView(new P.DocsView(P.ViewId.DOCS_VIDEOS).setIncludeFolders(true).setMode(P.DocsViewMode.LIST).setLabel(W('Todo mi Drive','All my Drive')));
       } else {
         b.addView(new P.DocsView(P.ViewId.DOCS).setParent(this.root).setIncludeFolders(false).setMode(P.DocsViewMode.LIST).setMimeTypes(MIME_JSON+','+MIME_XLSX));
       }
@@ -2026,7 +2034,7 @@ async function driveUseFolder(id,silent){
   if(m.trashed) throw new Error('La carpeta está en la papelera');
   GD.root=id; GD.rootName=m.name; GD.setId=null; LS.set('gd_root',id);
   await driveLoadSettings();
-  await driveRefreshList();
+  await driveRefreshList();bkAuto();
   if(!silent) toast('Conectado a la carpeta “'+m.name+'”');
 }
 async function driveChooseFolder(){
@@ -2048,6 +2056,44 @@ async function driveCreateFolder(){
   }catch(e){toast('No se pudo crear la carpeta: '+e.message,1);}
   renderDrive(); updateDriveBadge();
 }
+/* ---------- COPIA DE SEGURIDAD DEL CÓDIGO en Drive ----------
+   Guarda index.html + README + LICENSE en «Copia de seguridad de la web», y una copia fechada por cada día con cambios.
+   Al conectar Drive se comprueba sola si la versión publicada ha cambiado. No incluye datos de ciclistas. */
+const BK={name:'Copia de seguridad de la web',busy:false};
+async function bkFiles(){
+  const get=async n=>{const r=await fetch(new URL(n,location.href.split(/[?#]/)[0]),{cache:'no-store'});if(!r.ok)throw new Error(n+': error '+r.status);return r.text();};
+  const html=await get('index.html');if(html.length<100000||!html.includes('</html>'))throw new Error('index.html incompleto');
+  const out=[['index.html',html,'text/html']];
+  for(const n of ['README.md','LICENSE'])try{out.push([n,await get(n),'text/plain']);}catch(e){console.warn('copia',e);}
+  return out;}
+async function bkSha(t){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);}
+async function bkRun(manual){
+  if(!GD.ok||BK.busy)return false;BK.busy=true;
+  try{
+    let dir=(await GD.list(`'${GD.root}' in parents and name='${BK.name}' and mimeType='${MIME_DIR}' and trashed=false`,'files(id,name)'))[0];
+    if(!dir&&!manual){const r=await GD.api(`files/${GD.root}?fields=ownedByMe&supportsAllDrives=true`);if(!r.ownedByMe)return false;}   // para no crear una carpeta repetida desde la cuenta del compañero
+    const files=await bkFiles(),sha=await bkSha(files.map(f=>f[1]).join('\n'));
+    if(!dir)dir=await GD.api('files?fields=id,name&supportsAllDrives=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:BK.name,mimeType:MIME_DIR,parents:[GD.root]})});
+    const have=await GD.list(`'${dir.id}' in parents and trashed=false`,'files(id,name,appProperties)'),find=n=>have.find(f=>f.name===n),cur=find('index.html');
+    if(cur&&cur.appProperties&&cur.appProperties.sha===sha){LS.set('bk_last',new Date().toISOString());return 'same';}
+    const put=async(n,t,type,props)=>{const f=find(n),meta={name:n,...(props?{appProperties:props}:{})};if(!f)meta.parents=[dir.id];await GD.upload(meta,new Blob([t],{type}),f&&f.id);};
+    const d=new Date(),p=n=>String(n).padStart(2,'0');
+    await put(`index_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.html`,files[0][1],'text/html');
+    for(const [n,t,type] of files.slice(1))await put(n,t,type);
+    await put('index.html',files[0][1],'text/html',{sha});   // el último: solo queda marcada como hecha si todo lo demás se ha subido
+    LS.set('bk_last',new Date().toISOString());return 'saved';
+  }finally{BK.busy=false;}}
+function bkAuto(){setTimeout(()=>bkRun(false).then(r=>{if(r==='saved')toast(W('Copia del código actualizada en Drive.','Code backup updated in Drive.'));}).catch(e=>console.warn('copia',e)),4000);}
+function bkLabel(){const e=$('#bk-info');if(!e)return;const t=LS.get('bk_last');
+  e.textContent=t?W('Última comprobación: ','Last check: ')+new Date(t).toLocaleString(LANG==='en'?'en-GB':'es-ES',{dateStyle:'short',timeStyle:'short'}):W('Todavía no hay copia hecha desde este navegador.','No backup made from this browser yet.');}
+function bindBackup(){
+  $('#bk-drive').onclick=async()=>{const b=$('#bk-drive');b.disabled=true;
+    try{if(!GD.ok)await driveConnect();if(!GD.ok)throw new Error(W('conecta antes la carpeta de Drive en «Casos y Excel»','connect the Drive folder first in "Cases and Excel"'));
+      const r=await bkRun(true);toast(r==='same'?W('La copia de Drive ya estaba al día.','The Drive backup was already up to date.'):r==='saved'?W('Copia guardada en Drive › ','Backup saved in Drive › ')+BK.name:W('Ya hay una copia en marcha.','A backup is already running.'));}
+    catch(e){toast(W('No se pudo hacer la copia: ','Backup failed: ')+e.message,1);}
+    b.disabled=false;bkLabel();};
+  $('#bk-dl').onclick=async()=>{try{for(const [n,t,type] of await bkFiles()){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);await new Promise(r=>setTimeout(r,400));}}
+    catch(e){toast(W('No se pudo descargar: ','Download failed: ')+e.message,1);}};}
 async function driveLoadSettings(){
   try{
     const f=await GD.findFile('ajustes.json');
@@ -3265,6 +3311,17 @@ async function trkList(){
     box.querySelectorAll('[data-trkopen]').forEach(b=>b.onclick=()=>trkOpenDrive(b.dataset.trkopen,fs.find(f=>f.id===b.dataset.trkopen)));}
   catch(e){box.innerHTML=`<p class="note" style="margin:6px 0">${esc(W('No se pudo leer la carpeta de vídeos: ','Could not read the videos folder: ')+e.message)}</p>`;}
 }
+async function trkPickDrive(){   // «Abrir vídeo › De Drive»
+  try{
+    if(!GD.ok){trkMsg(W('Conectando con Drive…','Connecting to Drive…'));await driveConnect();}
+    if(!GD.ok)return trkMsg(W('Conecta primero la carpeta de Drive en «Casos y Excel».','Connect the Drive folder first in "Cases and Excel".'),1);
+    trkMsg('');const docs=await GD.pick({videoDir:await trkFolder(),title:W('Elige un vídeo','Choose a video')});if(!docs.length)return;
+    const f=await GD.api(`files/${docs[0].id}?fields=id,name,size,mimeType,appProperties&supportsAllDrives=true`);
+    if(!/^video\//.test(f.mimeType||'')&&!/\.(mp4|mov|avi|mkv|webm|m4v)$/i.test(f.name))return trkMsg(W('Ese archivo no es un vídeo.','That file is not a video.'),1);
+    await trkOpenDrive(f.id,f);
+    if(CUR&&f.appProperties&&f.appProperties.caseId&&f.appProperties.caseId!==CUR.id)toast(W('Ojo: este vídeo se guardó en otro estudio, no en el que tienes abierto.','Note: this video was saved in a different study from the open one.'),1);
+  }catch(e){trkMsg(W('No se pudo abrir Drive: ','Could not open Drive: ')+e.message,1);}
+}
 async function trkOpenDrive(id,f){
   trkMsg(W('Descargando de Drive…','Downloading from Drive…'));
   try{const blob=await GD.download(id,'blob');const fps=f&&f.appProperties&&+f.appProperties.fps||0;
@@ -3594,7 +3651,9 @@ function bindMarkers(){
 function trkFemSync(){const e=$('#trk-fem');if(e&&document.activeElement!==e){const f=caseFemur();e.value=f?String(f).replace('.',W(',','.')):'';}}
 function trkShow(){trkFemSync();trkLang();trkSlots();trkList();trkDevices();trkOverlay();}
 function bindTrack(){
-  $('#trk-file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)trkLoad(f,f.name,0,null);};
+  const src=on=>$('#trk-src').style.display=on?'inline-flex':'none';
+  $('#trk-open').onclick=()=>src($('#trk-src').style.display==='none');$('#trk-gd').onclick=()=>{src(false);trkPickDrive();};
+  $('#trk-file').onchange=e=>{src(false);const f=e.target.files[0];e.target.value='';if(f)trkLoad(f,f.name,0,null);};
   $('#trk-cam').onclick=trkCamOn;$('#trk-rec').onclick=trkRecord;$('#trk-save').onclick=trkSave;$('#trk-dl').onclick=trkDownload;
   $('#trk-play').onclick=trkPlay;$('#trk-prev').onclick=()=>trkGo(trkFrame()-1);$('#trk-next').onclick=()=>trkGo(trkFrame()+1);
   $('#trk-pos').oninput=e=>trkGo(+e.target.value);
