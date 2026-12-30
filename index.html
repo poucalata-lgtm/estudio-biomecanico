@@ -2344,7 +2344,7 @@ async function camStart(){
   camSetStage($('#cam-live .stage'),s.width||w,s.height||h);camApplyCrop();
   const got=Math.round(s.frameRate||0);
   camInfo(`${s.width||'?'}×${s.height||'?'} · ${got||'?'} fps configurados`+(got&&got<fps-1?` — la cámara no da ${fps} fps en este modo`:'')+'. Pon la biela en movimiento y pulsa Grabar.',got&&got<fps-1);
-  $('#cam-rec').disabled=false;camGuides();LVL.ema=null;lvlTick();
+  $('#cam-rec').disabled=false;camGuides();LVL.ema=null;LVL.buf=[];LVL.shown=0;lvlTick();
 }
 async function camRecord(){
   if(!CAM.stream||CAM.busy)return;CAM.busy=true;
@@ -2598,8 +2598,11 @@ function lvlShow(L,e){
 function lvlTick(){clearTimeout(LVL.t);const v=$('#cam-video'),box=$('#cam-lvl');
   if(!CAM.stream||!$('#m-cam').classList.contains('on')){if(box)box.style.display='none';return;}
   if(!$('#cam-lvl-on').checked||$('#cam-live').hidden){if(box)box.style.display='none';LVL.t=setTimeout(lvlTick,500);return;}
-  if(!CAM.busy&&v.videoWidth){try{const L=lvlLines(v,v.videoWidth,v.videoHeight),e=lvlEstimate(L);
-    if(e)LVL.ema=LVL.ema==null||Math.abs(e.roll-LVL.ema)>3?e.roll:LVL.ema*.6+e.roll*.4;else LVL.ema=null;lvlShow(L,e);}catch(err){console.warn('nivel',err);}}
+  if(!CAM.busy&&v.videoWidth){try{const L=lvlLines(v,v.videoWidth,v.videoHeight);LVL.buf=(LVL.buf||[]).concat([lvlEstimate(L)]);LVL.lastL=L;}catch(err){console.warn('nivel',err);}}
+  const now=performance.now();   // se mide 4 veces por segundo pero se muestra 1 vez por segundo (mediana), para que no baile
+  if(LVL.lastL&&now-(LVL.shown||0)>=1000){LVL.shown=now;const es=(LVL.buf||[]).filter(Boolean),md=a=>{const b=[...a].sort((x,y)=>x-y);return b[b.length>>1];};LVL.buf=[];
+    if(es.length){const cv=es.map(e=>e.conv).filter(c=>c!=null);LVL.ema=md(es.map(e=>e.roll));lvlShow(LVL.lastL,{roll:LVL.ema,conv:cv.length?md(cv):null,n:Math.max(...es.map(e=>e.n))});}
+    else{LVL.ema=null;lvlShow(LVL.lastL,null);}}
   LVL.t=setTimeout(lvlTick,250);}
 
 /* ---------- VERTICAL DE REFERENCIA (plomada) en Ángulos y Tracking ----------
